@@ -1,3 +1,4 @@
+// © 2024-2026 Бутаев Алексей Юрьевич. All rights reserved. PROPRIETARY AND CONFIDENTIAL.
 /**
  * ЧАРО — Sync Module (anti-block fallback)
  *
@@ -6,12 +7,13 @@
  * (см. ConnectionManager.sendToUser), а этот модуль отдаёт их по HTTP:
  *
  *   GET  /sync/poll?cursor=<id>&wait=<sec>  — long-polling событий
- *   GET  /sync/cursor                      — текущий курсор (пропустить бэклог)
- *   POST /sync/send                        — отправка сообщения (как WS message.send)
- *   POST /sync/typing                      — индикатор набора
- *   POST /sync/read                        — отметка прочтения
- *   POST /sync/presence                    — присутствие
- *   POST /sync/call                        — ретрансляция WebRTC-сигналов
+ *   GET  /sync/cursor                       — текущий курсор (пропустить бэклог)
+ *   GET  /sync/net-probe?size=<bytes>       — проба полосы для авто-детекции ЧС
+ *   POST /sync/send                         — отправка сообщения (как WS message.send)
+ *   POST /sync/typing                       — индикатор набора
+ *   POST /sync/read                         — отметка прочтения
+ *   POST /sync/presence                     — присутствие
+ *   POST /sync/call                         — ретрансляция WebRTC-сигналов
  *
  * Long-polling выглядит как обычный HTTPS-трафик, поэтому проходит там,
  * где WSS детектится и рвётся. Для шифрования E2EE ничего не меняется —
@@ -20,6 +22,7 @@
 
 import { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import crypto from 'crypto';
 
 import {
   getSharedManager,
@@ -165,6 +168,36 @@ export async function syncRoutes(fastify: FastifyInstance) {
     );
     const lastId = (result as [string, string[]][] | null)?.[0]?.[0] ?? '0-0';
     return reply.send({ cursor: lastId });
+  });
+
+  // GET /sync/net-probe?size=12288 — проба пропускной способности.
+  //
+  // Отдаёт ровно `size` байт псевдослучайных данных. Клиент
+  // (NetworkQualityMonitor) меряет время получения и считает
+  // Кбит/с = size * 8 / elapsed_ms. Так мессенджер сам замечает, что
+  // оператор порезал сеть до H/Edge при объявлении ЧС, и уходит в
+  // экономный режим — сообщения доходят, как у аськи на диал-апе.
+  //
+  // Почему псевдослучайные байты, а не нули: нули сожмёт любой
+  // gzip-прокси по пути, и замер полосы превратится в замер
+  // компрессии. Случайные данные несжимаемы — меряем честную полосу.
+  //
+  // Размер зажат в 256..131072 байт: клиенту хватает 12 КБ, а больше
+  // эндпоинт раздавать не должен (защита от трафик-абуза).
+  fastify.get('/net-probe', {
+    config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+  }, async (request, reply) => {
+    const query = request.query as Record<string, string>;
+    const parsed = Number.parseInt(query.size ?? '12288', 10);
+    const size = Number.isFinite(parsed)
+      ? Math.min(Math.max(parsed, 256), 131072)
+      : 12288;
+
+    reply.header('Content-Type', 'application/octet-stream');
+    // Кэш убил бы смысл замера: ответ из кэша — это не полоса сети
+    reply.header('Cache-Control', 'no-store, no-cache, must-revalidate');
+    reply.header('Content-Length', String(size));
+    return reply.send(crypto.randomBytes(size));
   });
 
   // POST /sync/send — отправка сообщения (аналог WS message.send)
