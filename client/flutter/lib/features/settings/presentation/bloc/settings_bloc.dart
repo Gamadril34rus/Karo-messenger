@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/domain/charo_repository.dart';
+import '../../../../core/services/emergency_mode_service.dart';
 import '../../../../core/utils/logger.dart';
 
 /// Settings BLoC — управление всеми настройками приложения
@@ -16,12 +17,14 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         super(const SettingsState()) {
     on<SettingsLoadRequested>(_onLoadRequested);
     on<SettingsThemeChanged>(_onThemeChanged);
+    on<SettingsAccentChanged>(_onAccentChanged);
     on<SettingsLanguageChanged>(_onLanguageChanged);
     on<SettingsTextScaleChanged>(_onTextScaleChanged);
     on<SettingsPrivacyChanged>(_onPrivacyChanged);
     on<SettingsNotificationChanged>(_onNotificationChanged);
     on<SettingsNetworkChanged>(_onNetworkChanged);
     on<SettingsMediaQualityChanged>(_onMediaQualityChanged);
+    on<SettingsEmergencyToggled>(_onEmergencyToggled);
   }
 
   Future<void> _onLoadRequested(
@@ -33,6 +36,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
       final prefs = await SharedPreferences.getInstance();
       final cached = SettingsState(
         themeMode: prefs.getString('settings_theme') ?? 'system',
+        themeAccent: prefs.getString('settings_themeAccent') ?? 'blue',
         language: prefs.getString('settings_language') ?? 'system',
         textScale: prefs.getDouble('settings_textScale') ?? 1.0,
         profileVisibility: prefs.getString('settings_profileVisibility') ?? 'everyone',
@@ -46,6 +50,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         proxyAddress: prefs.getString('settings_proxyAddress') ?? '',
         photoQuality: prefs.getString('settings_photoQuality') ?? 'high',
         videoQuality: prefs.getString('settings_videoQuality') ?? 'high',
+        emergencyEnabled: EmergencyModeService.instance.enabled.value,
       );
       emit(cached);
     } catch (e) {
@@ -79,6 +84,11 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
   void _onThemeChanged(SettingsThemeChanged event, Emitter<SettingsState> emit) {
     emit(state.copyWith(themeMode: event.themeMode));
     _persistKey('settings_theme', event.themeMode);
+  }
+
+  void _onAccentChanged(SettingsAccentChanged event, Emitter<SettingsState> emit) {
+    emit(state.copyWith(themeAccent: event.accent));
+    _persistKey('settings_themeAccent', event.accent);
   }
 
   void _onLanguageChanged(SettingsLanguageChanged event, Emitter<SettingsState> emit) {
@@ -146,6 +156,16 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     });
   }
 
+  Future<void> _onEmergencyToggled(
+    SettingsEmergencyToggled event,
+    Emitter<SettingsState> emit,
+  ) async {
+    // Делегируем сервису режима ЧС — он рассылает значение всем
+    // потребителям (WsClient, long-poll, медиа-пайплайн)
+    await EmergencyModeService.instance.setEnabled(event.value);
+    emit(state.copyWith(emergencyEnabled: event.value));
+  }
+
   // ─── Helpers ──────────────────────────────────────────────────────
 
   String _mapPrivacyLevel(String? value) {
@@ -159,6 +179,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('settings_theme', state.themeMode);
+      await prefs.setString('settings_themeAccent', state.themeAccent);
       await prefs.setString('settings_language', state.language);
       await prefs.setDouble('settings_textScale', state.textScale);
       await prefs.setString('settings_profileVisibility', state.profileVisibility);
@@ -233,6 +254,13 @@ final class SettingsThemeChanged extends SettingsEvent {
   List<Object?> get props => [themeMode];
 }
 
+final class SettingsAccentChanged extends SettingsEvent {
+  final String accent;
+  SettingsAccentChanged({required this.accent});
+  @override
+  List<Object?> get props => [accent];
+}
+
 final class SettingsLanguageChanged extends SettingsEvent {
   final String language;
   SettingsLanguageChanged({required this.language});
@@ -296,10 +324,18 @@ final class SettingsMediaQualityChanged extends SettingsEvent {
   List<Object?> get props => [photoQuality, videoQuality];
 }
 
+final class SettingsEmergencyToggled extends SettingsEvent {
+  final bool value;
+  SettingsEmergencyToggled({required this.value});
+  @override
+  List<Object?> get props => [value];
+}
+
 // ─── State ─────────────────────────────────────────────────────────
 
 class SettingsState extends Equatable {
   final String themeMode;
+  final String themeAccent;
   final String language;
   final double textScale;
   final String profileVisibility;
@@ -313,9 +349,11 @@ class SettingsState extends Equatable {
   final String proxyAddress;
   final String photoQuality;
   final String videoQuality;
+  final bool emergencyEnabled;
 
   const SettingsState({
     this.themeMode = 'system',
+    this.themeAccent = 'blue',
     this.language = 'system',
     this.textScale = 1.0,
     this.profileVisibility = 'everyone',
@@ -329,10 +367,12 @@ class SettingsState extends Equatable {
     this.proxyAddress = '',
     this.photoQuality = 'high',
     this.videoQuality = 'high',
+    this.emergencyEnabled = false,
   });
 
   SettingsState copyWith({
     String? themeMode,
+    String? themeAccent,
     String? language,
     double? textScale,
     String? profileVisibility,
@@ -346,9 +386,11 @@ class SettingsState extends Equatable {
     String? proxyAddress,
     String? photoQuality,
     String? videoQuality,
+    bool? emergencyEnabled,
   }) {
     return SettingsState(
       themeMode: themeMode ?? this.themeMode,
+      themeAccent: themeAccent ?? this.themeAccent,
       language: language ?? this.language,
       textScale: textScale ?? this.textScale,
       profileVisibility: profileVisibility ?? this.profileVisibility,
@@ -362,16 +404,18 @@ class SettingsState extends Equatable {
       proxyAddress: proxyAddress ?? this.proxyAddress,
       photoQuality: photoQuality ?? this.photoQuality,
       videoQuality: videoQuality ?? this.videoQuality,
+      emergencyEnabled: emergencyEnabled ?? this.emergencyEnabled,
     );
   }
 
   @override
   List<Object?> get props => [
-        themeMode, language, textScale,
+        themeMode, themeAccent, language, textScale,
         profileVisibility, lastSeenVisibility,
         whoCanMessage, whoCanAddToGroups, readReceipts,
         pushEnabled, soundEnabled,
         proxyEnabled, proxyAddress,
         photoQuality, videoQuality,
+        emergencyEnabled,
       ];
 }

@@ -1,11 +1,16 @@
 // © 2024-2026 Бутаев Алексей Юрьевич. All rights reserved. PROPRIETARY AND CONFIDENTIAL.
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../shared/widgets/charo_widgets.dart';
+import '../bloc/settings_bloc.dart';
 
-/// Настройки внешнего вида — премиальный grouped layout
+/// Настройки внешнего вида — премиальный grouped layout.
+///
+/// Тема, акцент и размер текста подключены к SettingsBloc — изменения
+/// применяются мгновенно и переживают перезапуск.
 class SettingsAppearanceScreen extends StatefulWidget {
   const SettingsAppearanceScreen({super.key});
 
@@ -14,14 +19,18 @@ class SettingsAppearanceScreen extends StatefulWidget {
 }
 
 class _SettingsAppearanceScreenState extends State<SettingsAppearanceScreen> {
-  String _themeMode = 'system';
-  String _accentColor = 'blue';
+  // Косметические опции (не влияют на ThemeData)
   String _chatBubbleStyle = 'rounded';
-  double _textScale = 1.0;
   String _chatBackground = 'default';
 
   @override
   Widget build(BuildContext context) {
+    // Значения из состояния блока — обновляются сразу после загрузки
+    final settings = context.watch<SettingsBloc>().state;
+    final themeMode = settings.themeMode;
+    final accentColor = settings.themeAccent;
+    final textScale = settings.textScale;
+
     return Scaffold(
       appBar: AppBar(title: const Text('Оформление')),
       body: ListView(
@@ -35,10 +44,12 @@ class _SettingsAppearanceScreenState extends State<SettingsAppearanceScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: Row(
                   children: AppConstants.themeOptions.map((option) {
-                    final isSelected = _themeMode == option['key'];
+                    final isSelected = themeMode == option['key'];
                     return Expanded(
                       child: GestureDetector(
-                        onTap: () => setState(() => _themeMode = option['key']!),
+                        onTap: () => context.read<SettingsBloc>().add(
+                              SettingsThemeChanged(themeMode: option['key']!),
+                            ),
                         child: AnimatedContainer(
                           duration: AppConstants.animationDurationMedium,
                           margin: const EdgeInsets.symmetric(horizontal: 4),
@@ -90,15 +101,18 @@ class _SettingsAppearanceScreenState extends State<SettingsAppearanceScreen> {
                 child: Wrap(
                   spacing: 12,
                   runSpacing: 8,
-                  children: [
-                    _AccentColorOption(color: const Color(0xFF2563EB), name: 'Синий', colorKey: 'blue', selectedKey: _accentColor, onSelect: (k) => setState(() => _accentColor = k)),
-                    _AccentColorOption(color: const Color(0xFF8B5CF6), name: 'Фиолетовый', colorKey: 'violet', selectedKey: _accentColor, onSelect: (k) => setState(() => _accentColor = k)),
-                    _AccentColorOption(color: const Color(0xFF10B981), name: 'Зелёный', colorKey: 'green', selectedKey: _accentColor, onSelect: (k) => setState(() => _accentColor = k)),
-                    _AccentColorOption(color: const Color(0xFFF59E0B), name: 'Оранжевый', colorKey: 'orange', selectedKey: _accentColor, onSelect: (k) => setState(() => _accentColor = k)),
-                    _AccentColorOption(color: const Color(0xFFEF4444), name: 'Красный', colorKey: 'red', selectedKey: _accentColor, onSelect: (k) => setState(() => _accentColor = k)),
-                    _AccentColorOption(color: const Color(0xFFEC4899), name: 'Розовый', colorKey: 'pink', selectedKey: _accentColor, onSelect: (k) => setState(() => _accentColor = k)),
-                    _AccentColorOption(color: const Color(0xFF06B6D4), name: 'Голубой', colorKey: 'cyan', selectedKey: _accentColor, onSelect: (k) => setState(() => _accentColor = k)),
-                  ],
+                  children: AppConstants.accentOptions.entries.map((entry) {
+                    final accent = AppTheme.accentFromKey(entry.key);
+                    return _AccentColorOption(
+                      color: AppTheme.accentPreviewColor(accent),
+                      name: entry.value,
+                      colorKey: entry.key,
+                      selectedKey: accentColor,
+                      onSelect: (k) => context.read<SettingsBloc>().add(
+                            SettingsAccentChanged(accent: k),
+                          ),
+                    );
+                  }).toList(),
                 ),
               ),
             ],
@@ -116,7 +130,7 @@ class _SettingsAppearanceScreenState extends State<SettingsAppearanceScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text('А', style: context.typography.bodySmall),
-                        Text(_textScaleLabel(_textScale), style: context.typography.bodyMedium?.copyWith(
+                        Text(_textScaleLabel(textScale), style: context.typography.bodyMedium?.copyWith(
                           fontWeight: FontWeight.w600,
                           color: context.colors.primary,
                         )),
@@ -124,11 +138,13 @@ class _SettingsAppearanceScreenState extends State<SettingsAppearanceScreen> {
                       ],
                     ),
                     Slider(
-                      value: _textScale,
+                      value: textScale,
                       min: AppConstants.textScaleMin,
                       max: AppConstants.textScaleMax,
                       divisions: 10,
-                      onChanged: (v) => setState(() => _textScale = v),
+                      onChanged: (v) => context.read<SettingsBloc>().add(
+                            SettingsTextScaleChanged(textScale: v),
+                          ),
                     ),
                     Container(
                       padding: const EdgeInsets.all(12),
@@ -138,7 +154,7 @@ class _SettingsAppearanceScreenState extends State<SettingsAppearanceScreen> {
                       ),
                       child: Text(
                         'Пример текста сообщения с текущим размером',
-                        style: TextStyle(fontSize: 14 * _textScale, height: 1.45),
+                        style: TextStyle(fontSize: 14 * textScale, height: 1.45),
                       ),
                     ),
                   ],
@@ -168,7 +184,7 @@ class _SettingsAppearanceScreenState extends State<SettingsAppearanceScreen> {
             ],
           ),
 
-          // ── App icon ──────────────────────────────────────────
+          // ── App icon ──────────────────────────────────────
           CharoSection(
             title: 'Иконка приложения',
             children: [
