@@ -12,6 +12,7 @@ import 'core/constants/app_constants.dart';
 import 'core/network/api_client.dart';
 import 'core/network/network_quality_monitor.dart';
 import 'core/network/ws_client.dart';
+import 'core/network/p2p_file_service.dart';
 import 'core/storage/secure_storage.dart';
 import 'core/storage/local_db.dart';
 import 'core/domain/charo_repository.dart';
@@ -203,7 +204,9 @@ Future<void> _setupDependencies(
   // Network
   final apiClient = ApiClient(sl());
   sl.registerLazySingleton<ApiClient>(() => apiClient);
-  sl.registerLazySingleton<WsClient>(() => WsClient(sl()));
+  // ApiClient внутри WsClient: без него REST long-polling fallback
+  // (когда DPI рвёт WSS) не может включиться
+  sl.registerLazySingleton<WsClient>(() => WsClient(sl(), apiClient: apiClient));
 
   // Repository — абстрактный слой для замены сервера
   sl.registerLazySingleton<CharoRepository>(() => CharoApiRepository(
@@ -242,6 +245,17 @@ Future<void> _setupDependencies(
   // Crash reporting (Sentry)
   sl.registerLazySingleton<CrashReportingService>(() => CrashReportingService.instance);
 
+  // P2P-передача файлов напрямую между устройствами (WebRTC DataChannel,
+  // как в ICQ). Сервер видит только сигналы offer/answer, сами байты
+  // идут напрямую и зашифрованы DTLS — без этого экземпляра
+  // P2pFileService.instance == null и прямые передачи не работают.
+  final p2pFiles = P2pFileService(
+    wsClient: sl<WsClient>(),
+    apiClient: sl<ApiClient>(),
+    localDb: sl<AppDatabase>(),
+  );
+  sl.registerLazySingleton<P2pFileService>(() => p2pFiles);
+
   // ─── Инициализация сервисов ──────────────────────────────────────
 
   // Disappearing messages — привязка к локальной БД
@@ -255,6 +269,10 @@ Future<void> _setupDependencies(
 
   // Crash reporting — Sentry
   await sl<CrashReportingService>().initialize();
+
+  // P2P-передача: подписка на сигналы + восстановление реестра
+  // принятых файлов (переживает рестарт)
+  await sl<P2pFileService>().initialize();
 
   // Режим ЧС: восстановление состояния + монитор качества сети —
   // автодетекция «резаной» сети (H/Edge) при беспилотной опасности
@@ -274,6 +292,63 @@ Future<void> _setupDependencies(
                wsState == WsConnectionState.failed) {
       offlineSync.setOnline(false);
     }
+  });
+
+  // ─── Bridge: P2pFileService → диалог приёма файла ──────────────────
+  // Пир хочет отправить файл напрямую: спрашиваем пользователя.
+  // Без UI (нет контекста) — отклоняем, отправитель уйдёт в fallback.
+  sl<P2pFileService>().incomingRequests.listen((req) {
+    final navigatorKey = AppRouter.router.configuration.navigatorKey;
+    final context = navigatorKey.currentContext;
+    if (context == null) {
+      sl<P2pFileService>().declineIncoming(req.transferId);
+      return;
+    }
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false, // решение осознанное, мимо не тапнешь
+      builder: (ctx) => AlertDialog(
+        title: const Text('Прямая передача файла'),
+        content: Text(
+          '${req.senderName} хочет отправить напрямую файл '
+          '«${req.fileName}» (${P2pFileService.formatSize(req.fileSize)}).\n\n'
+          'Файл пойдёт напрямую между устройствами (зашифрован), '
+          'сервер его не увидит.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              sl<P2pFileService>().declineIncoming(req.transferId);
+            },
+            child: const Text('Отклонить'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              sl<P2pFileService>().acceptIncoming(req.transferId);
+            },
+            child: const Text('Принять'),
+          ),
+        ],
+      ),
+    );
+  });
+
+  // ─── Bridge: P2pFileService → снекбар «файл получен» ───────────────
+  sl<P2pFileService>().completedTransfers.listen((file) {
+    final navigatorKey = AppRouter.router.configuration.navigatorKey;
+    final context = navigatorKey.currentContext;
+    if (context == null) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Файл «${file.fileName}» (${P2pFileService.formatSize(file.fileSize)}) '
+          'получен напрямую',
+        ),
+        duration: const Duration(seconds: 4),
+      ),
+    );
   });
 
   // ─── Bridge: WsClient → Incoming Call ─────────────────────────────
