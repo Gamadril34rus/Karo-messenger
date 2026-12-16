@@ -13,6 +13,8 @@ import '../../../../core/constants/app_constants.dart';
 import '../../../../core/domain/charo_repository.dart';
 import '../../../../core/network/p2p_file_service.dart';
 import '../../../../core/services/reactions_service.dart';
+import '../../../../core/services/transcription_service.dart';
+import '../../../../core/services/tts_service.dart';
 import '../../../../core/services/media_viewer_service.dart';
 import '../../../../core/services/voice_message_service.dart';
 import '../../../../core/services/offline_sync_service.dart';
@@ -644,6 +646,20 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
               const SizedBox(height: 8),
 
               // ─── Action buttons ─────────────────────────────────
+              if (msg.type == 'text' && (msg.text?.isNotEmpty ?? false))
+                CharoTile(
+                  icon: Icons.volume_up_outlined,
+                  iconColor: const Color(0xFF8B5CF6),
+                  title: 'Озвучить',
+                  onTap: () { Navigator.pop(ctx); _speakMessage(msg); },
+                ),
+              if (msg.type == 'voice')
+                CharoTile(
+                  icon: Icons.closed_caption_outlined,
+                  iconColor: const Color(0xFF0EA5E9),
+                  title: 'Распознать в текст',
+                  onTap: () { Navigator.pop(ctx); _transcribeVoice(msg); },
+                ),
               CharoTile(icon: Icons.reply_outlined, iconColor: context.colors.primary, title: 'Ответить',
                   onTap: () { Navigator.pop(ctx); _replyToMessage(msg); }),
               CharoTile(icon: Icons.forward_outlined, iconColor: const Color(0xFF10B981), title: 'Переслать',
@@ -700,6 +716,64 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
 
   void _deleteMessage(MessageItem msg) {
     context.read<ChatDetailBloc>().add(ChatDetailMessageDeleted(messageId: msg.id));
+  }
+
+  // ─── TTS + транскрипция ────────────────────────────────────────
+
+  /// Озвучить текстовое сообщение системным TTS-движком (офлайн,
+  /// бесплатно). Повторное нажатие во время речи — стоп.
+  void _speakMessage(MessageItem msg) {
+    final tts = TtsService.instance;
+    if (tts.isSpeaking) {
+      tts.stop();
+      return;
+    }
+    tts.speak(msg.text ?? '');
+  }
+
+  /// Распознать голосовое в текст (серверный Whisper, кэш по messageId).
+  /// Результат показываем в диалоге — оттуда можно сразу озвучить.
+  Future<void> _transcribeVoice(MessageItem msg) async {
+    final svc = TranscriptionService.instance;
+
+    var result = svc.cached(msg.id);
+    if (result == null || !result.isUsable) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Распознавание...'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+      result = await svc.transcribe(messageId: msg.id, mediaUrl: msg.mediaUrl);
+      if (!mounted) return;
+    }
+
+    if (result == null || !result.isUsable) {
+      _showErrorSnack('Не удалось распознать сообщение');
+      return;
+    }
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Текст сообщения'),
+        content: SelectableText(result.text),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Закрыть'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              TtsService.instance.speak(result.text);
+            },
+            child: const Text('Озвучить'),
+          ),
+        ],
+      ),
+    );
   }
 
   // ─── Отправка медиа: P2P напрямую → сервер как fallback ────────
