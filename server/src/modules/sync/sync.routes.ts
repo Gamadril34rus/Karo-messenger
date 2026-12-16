@@ -14,6 +14,7 @@
  *   POST /sync/read                         — отметка прочтения
  *   POST /sync/presence                     — присутствие
  *   POST /sync/call                         — ретрансляция WebRTC-сигналов
+ *   POST /sync/p2p-signal                   — сигналинг P2P-передачи файлов
  *
  * Long-polling выглядит как обычный HTTPS-трафик, поэтому проходит там,
  * где WSS детектится и рвётся. Для шифрования E2EE ничего не меняется —
@@ -30,6 +31,7 @@ import {
   handleTyping,
   handleRead,
   handleCallSignal,
+  handleP2pSignal,
 } from '../../ws/connection';
 
 // ─── Validation helper ─────────────────────────────────────────────
@@ -70,6 +72,13 @@ const callSchema = z.object({
   signalType: z.enum(['call.offer', 'call.answer', 'call.ice']),
   callId: z.string().min(1),
   data: z.unknown(),
+});
+
+const p2pSignalSchema = z.object({
+  targetUserId: z.string().min(1),
+  transferId: z.string().min(1).max(64),
+  signal: z.enum(['offer', 'answer', 'reject', 'cancel']),
+  payload: z.unknown().optional(),
 });
 
 // ─── Redis Stream helpers ──────────────────────────────────────────
@@ -280,6 +289,30 @@ export async function syncRoutes(fastify: FastifyInstance) {
         data: body.data,
         from: userId,
       },
+    });
+    return reply.send({ ok: true });
+  });
+
+  // POST /sync/p2p-signal — сигналинг P2P-передачи файлов (WebRTC).
+  //
+  // Сервер видит ТОЛЬКО сигнальные сообщения (offer/answer/reject/cancel),
+  // сами байты файла идут напрямую между устройствами через WebRTC
+  // DataChannel (DTLS). Сервер ничего не хранит и не пересылает.
+  // Работает и когда WSS заблокирован DPI — это обычный HTTPS POST.
+  fastify.post('/p2p-signal', {
+    config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+  }, async (request, reply) => {
+    const userId = request.userId!;
+    const body = validateBody(p2pSignalSchema, request.body);
+
+    const manager = getSharedManager();
+    if (!manager) {
+      return reply.status(503).send({ error: 'Realtime layer unavailable' });
+    }
+
+    await handleP2pSignal(manager, prisma, userId, {
+      type: 'p2p.signal',
+      data: body as unknown as Record<string, unknown>,
     });
     return reply.send({ ok: true });
   });

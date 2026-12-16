@@ -255,6 +255,10 @@ export function wsHandler(prisma: PrismaClient, redis: Redis) {
             await handleCallHangup(manager, prisma, userId, msg);
             break;
 
+          case 'p2p.signal':
+            await handleP2pSignal(manager, prisma, userId, msg);
+            break;
+
           default:
             logger.warn(`Unknown WS event: ${msg.type}`);
         }
@@ -810,6 +814,61 @@ export async function handleCallSignal(
     logger.info(`Call signal ${msg.type} relayed to ${callMembers.length} participants for call ${callId}`);
   } catch (err) {
     logger.error(`Call signal relay failed: ${err}`);
+  }
+}
+
+// ─── P2P file transfer signaling ─────────────────────────────────────
+//
+// Сервер — только «сваха»: ретранслирует offer/answer/reject/cancel
+// между двумя пользователями. Сами байты файла идут напрямую между
+// устройствами через WebRTC DataChannel (DTLS-шифрование), сервер их
+// не видит и не хранит. Философия ЧАРО: минимум доверия к серверу.
+
+export async function handleP2pSignal(
+  manager: ConnectionManager,
+  prisma: PrismaClient,
+  userId: string,
+  msg: WsMessage,
+): Promise<void> {
+  const { targetUserId, transferId, signal, payload } = msg.data;
+  if (!targetUserId || !transferId || !signal) {
+    logger.warn('P2P signal missing fields');
+    return;
+  }
+
+  try {
+    // Анти-спам: отправитель и получатель должны состоять хотя бы в
+    // одном общем чате. Иначе сигналинг превращается в канал доставки
+    // произвольным пользователям.
+    const myChats = await prisma.chatMember.findMany({
+      where: { userId },
+      select: { chatId: true },
+    });
+
+    const shared = await prisma.chatMember.findFirst({
+      where: {
+        userId: targetUserId as string,
+        chatId: { in: myChats.map((c) => c.chatId) },
+      },
+      select: { userId: true },
+    });
+
+    if (!shared) {
+      logger.warn(`P2P signal denied: ${userId} → ${targetUserId} (нет общего чата)`);
+      return;
+    }
+
+    manager.sendToUser(targetUserId as string, {
+      type: 'p2p.signal',
+      data: {
+        transferId: transferId as string,
+        signal: signal as string,
+        payload: payload ?? null,
+        from: userId,
+      },
+    });
+  } catch (err) {
+    logger.error(`P2P signal relay failed: ${String(err)}`);
   }
 }
 
