@@ -152,7 +152,9 @@ export async function syncRoutes(fastify: FastifyInstance) {
         cursor === '0-0' ? '0' : cursor,
       );
 
-      const keyEntry = (result as [string, [string, string[]][]] | null)?.[0];
+      // xread возвращает массив пар [streamKey, entries] (node-redis):
+      // берём первую пару — стрим у нас всегда один.
+      const keyEntry = (result as [string, [string, string[]][]][] | null)?.[0];
       events = parseStreamEntries(keyEntry?.[1]);
 
       if (events.length > 0) {
