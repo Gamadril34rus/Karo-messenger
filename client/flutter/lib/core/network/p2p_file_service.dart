@@ -196,6 +196,13 @@ class P2pFileService {
     try {
       await _runOutgoing(session, file);
       logger.i('P2P → файл "$fileName" доставлен напрямую');
+
+      // Регистрируем исходный файл и у отправителя: после рестарта
+      // chat_bloc резолвит transfer_id → локальный путь, и отправитель
+      // видит своё медиа (и может его транскрибировать/переслушать).
+      _localFiles[transferId] = filePath;
+      _persistRegistry();
+
       return P2pSendResult(
         ok: true,
         transferId: transferId,
