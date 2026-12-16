@@ -10,8 +10,9 @@ import 'ws_client.dart';
 ///
 /// Используется [WsClient], когда WSS-соединение рвётся DPI/TSPU.
 /// Выглядит как обычный HTTPS-трафик к API — неотличим от веб-браузера.
-/// События приходят с серверного стрима Redis (GET /sync/poll), отправка —
-/// через REST-эндпоинты /sync/*.
+/// События приходят с серверного стрима Redis (GET /api/v1/sync/poll),
+/// отправка — через REST-эндпоинты /api/v1/sync/* (маршруты смонтированы
+/// на сервере под префиксом /api/v1).
 class LongPollTransport {
   final ApiClient _api;
 
@@ -45,7 +46,7 @@ class LongPollTransport {
     while (_running && !_disposed) {
       try {
         final response = await _api.get(
-          '/sync/poll',
+          '/api/v1/sync/poll',
           queryParameters: {
             'cursor': _cursor,
             'wait': _waitSeconds,
@@ -96,7 +97,7 @@ class LongPollTransport {
 
   // ─── Отправка (REST-эквиваленты WS-событий) ─────────────────
 
-  /// Отправить сообщение (WS message.send → POST /sync/send)
+  /// Отправить сообщение (WS message.send → POST /api/v1/sync/send)
   Future<void> sendMessage({
     required String chatId,
     required String type,
@@ -104,7 +105,7 @@ class LongPollTransport {
     String? replyTo,
     String? tempId,
   }) async {
-    await _api.post('/sync/send', data: {
+    await _api.post('/api/v1/sync/send', data: {
       'chatId': chatId,
       'type': type,
       'content': content,
@@ -113,30 +114,30 @@ class LongPollTransport {
     });
   }
 
-  /// Индикатор набора (typing.start/stop → POST /sync/typing)
+  /// Индикатор набора (typing.start/stop → POST /api/v1/sync/typing)
   Future<void> setTyping(String chatId, bool typing) async {
-    await _api.post('/sync/typing', data: {
+    await _api.post('/api/v1/sync/typing', data: {
       'chatId': chatId,
       'typing': typing,
     });
   }
 
-  /// Отметить прочитанным (read → POST /sync/read)
+  /// Отметить прочитанным (read → POST /api/v1/sync/read)
   Future<void> markRead(String chatId, String lastMessageId) async {
-    await _api.post('/sync/read', data: {
+    await _api.post('/api/v1/sync/read', data: {
       'chatId': chatId,
       'lastMessageId': lastMessageId,
     });
   }
 
-  /// Присутствие (presence → POST /sync/presence)
+  /// Присутствие (presence → POST /api/v1/sync/presence)
   Future<void> setPresence(String status) async {
-    await _api.post('/sync/presence', data: {'status': status});
+    await _api.post('/api/v1/sync/presence', data: {'status': status});
   }
 
-  /// WebRTC-сигнал (call.* → POST /sync/call)
+  /// WebRTC-сигнал (call.* → POST /api/v1/sync/call)
   Future<void> sendCallSignal(String callId, String signalType, dynamic data) async {
-    await _api.post('/sync/call', data: {
+    await _api.post('/api/v1/sync/call', data: {
       'signalType': 'call.$signalType',
       'callId': callId,
       'data': data,
