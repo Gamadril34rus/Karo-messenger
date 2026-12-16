@@ -31,7 +31,7 @@
 
 ## ✨ Возможности
 
-- 🔒 **End-to-End шифрование** — Signal Protocol (Double Ratchet, Sealed Sender)
+- 🔒 **End-to-End шифрование 1:1** — Signal Protocol (Double Ratchet, X25519, one-time pre-keys) на libsignal_protocol_dart: ключи хранятся только на устройствах, сервер видит лишь ciphertext
 - 📞 **Голосовые и видеозвонки** — WebRTC с E2EE
 - 🤖 **AI-ассистент** — Gemini 2.0 Flash: саммаризация чатов, генерация стикеров, перевод
 - 📍 **Рядом** — поиск людей поблизости (opt-in)
