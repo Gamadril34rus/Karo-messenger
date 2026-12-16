@@ -10,6 +10,7 @@ import 'core/theme/app_theme.dart';
 import 'core/routing/app_router.dart';
 import 'core/constants/app_constants.dart';
 import 'core/network/api_client.dart';
+import 'core/network/network_quality_monitor.dart';
 import 'core/network/ws_client.dart';
 import 'core/storage/secure_storage.dart';
 import 'core/storage/local_db.dart';
@@ -25,6 +26,7 @@ import 'core/desktop/desktop_initializer.dart';
 import 'core/desktop/desktop_hotkeys.dart';
 import 'core/desktop/desktop_platform.dart';
 
+import 'core/services/emergency_mode_service.dart';
 import 'core/services/offline_sync_service.dart';
 import 'core/services/push_notification_service.dart';
 import 'core/services/voice_message_service.dart';
@@ -253,6 +255,11 @@ Future<void> _setupDependencies(
 
   // Crash reporting — Sentry
   await sl<CrashReportingService>().initialize();
+
+  // Режим ЧС: восстановление состояния + монитор качества сети —
+  // автодетекция «резаной» сети (H/Edge) при беспилотной опасности
+  await EmergencyModeService.instance.initialize();
+  NetworkQualityMonitor.instance.initialize(apiClient);
 
   // ─── Bridge: WsClient → OfflineSyncService ────────────────────────
   // При восстановлении WS-соединения — помечаем онлайн и flush queue
