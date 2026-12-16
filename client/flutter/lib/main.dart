@@ -37,6 +37,8 @@ import 'core/services/block_list_service.dart';
 import 'core/services/group_management_service.dart';
 import 'core/services/email_verification_service.dart';
 import 'core/services/crash_reporting_service.dart';
+import 'core/services/tts_service.dart';
+import 'core/services/transcription_service.dart';
 
 import 'features/calls/presentation/screens/incoming_call_screen.dart';
 
@@ -256,6 +258,12 @@ Future<void> _setupDependencies(
   );
   sl.registerLazySingleton<P2pFileService>(() => p2pFiles);
 
+  // Озвучивание сообщений системным TTS-движком (бесплатно, офлайн)
+  sl.registerLazySingleton<TtsService>(() => TtsService.instance);
+
+  // Распознавание голосовых в текст (серверный Whisper + кэш)
+  sl.registerLazySingleton<TranscriptionService>(() => TranscriptionService.instance);
+
   // ─── Инициализация сервисов ──────────────────────────────────────
 
   // Disappearing messages — привязка к локальной БД
@@ -273,6 +281,10 @@ Future<void> _setupDependencies(
   // P2P-передача: подписка на сигналы + восстановление реестра
   // принятых файлов (переживает рестарт)
   await sl<P2pFileService>().initialize();
+
+  // TTS + транскрипция голосовых
+  await sl<TtsService>().initialize();
+  await sl<TranscriptionService>().initialize();
 
   // Режим ЧС: восстановление состояния + монитор качества сети —
   // автодетекция «резаной» сети (H/Edge) при беспилотной опасности
