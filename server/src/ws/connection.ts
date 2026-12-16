@@ -1,4 +1,3 @@
-// © 2024-2026 Бутаев Алексей Юрьевич. All rights reserved. PROPRIETARY AND CONFIDENTIAL.
 /**
  * WebSocket Connection Manager
  * Обработка real-time соединений для мессенджера
@@ -83,6 +82,17 @@ class ConnectionManager {
         conn.ws.send(payload);
       }
     }
+
+    // ─── Anti-block: зеркалим событие в Redis Stream ──────────────
+    // Клиенты на long-polling (DPI блокирует WSS) читают этот стрим
+    // через GET /sync/poll. MAXLEN ~500 — чтобы стрим не рос бесконечно.
+    try {
+      void this._redis
+        .xadd(`sync:events:${userId}`, 'MAXLEN', '~', '500', '*', 'payload', payload)
+        .catch((err: unknown) => logger.warn(`Sync stream XADD failed: ${String(err)}`));
+    } catch {
+      // degraded mode — Redis недоступен, WS-доставка продолжает работать
+    }
   }
 
   // Отправить в чат (всем участникам)
@@ -117,10 +127,21 @@ class ConnectionManager {
   }
 }
 
+// ─── Shared manager (для REST-fallback: /sync/*) ──────────────────
+// Менеджер создаётся один раз при регистрации WS-роута. REST-маршруты
+// /sync/* используют его для доставки событий (WS + Redis Stream).
+
+let sharedManager: ConnectionManager | null = null;
+
+export function getSharedManager(): ConnectionManager | null {
+  return sharedManager;
+}
+
 // ─── WebSocket Handler ─────────────────────────────────────────────
 
 export function wsHandler(prisma: PrismaClient, redis: Redis) {
   const manager = new ConnectionManager(prisma, redis);
+  sharedManager = manager;
 
   // Heartbeat interval
   const heartbeatInterval = setInterval(() => {
@@ -263,7 +284,7 @@ export function wsHandler(prisma: PrismaClient, redis: Redis) {
 
 // ─── Обработчики событий ───────────────────────────────────────────
 
-async function handleMessageSend(
+export async function handleMessageSend(
   manager: ConnectionManager,
   prisma: PrismaClient,
   senderId: string,
@@ -359,7 +380,7 @@ async function handleMessageSend(
   });
 }
 
-async function handleTyping(
+export async function handleTyping(
   manager: ConnectionManager,
   prisma: PrismaClient,
   userId: string,
@@ -398,7 +419,7 @@ async function handleTyping(
   }
 }
 
-async function handleRead(
+export async function handleRead(
   manager: ConnectionManager,
   prisma: PrismaClient,
   redis: Redis,
@@ -413,7 +434,7 @@ async function handleRead(
     data: { lastReadAt: new Date() },
   });
 
-  // Обновляем статус сообщений на READ
+  // Обобновляем статус сообщений на READ
   await prisma.messageStatus.updateMany({
     where: {
       messageId: lastMessageId as string,
@@ -756,7 +777,7 @@ async function handleCallHangup(
   }
 }
 
-async function handleCallSignal(
+export async function handleCallSignal(
   manager: ConnectionManager,
   prisma: PrismaClient,
   msg: WsMessage,
