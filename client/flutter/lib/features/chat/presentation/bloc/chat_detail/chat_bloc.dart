@@ -8,6 +8,7 @@ import '../../../../../core/domain/charo_repository.dart';
 import '../../../../../core/e2ee/e2ee_manager.dart';
 import '../../../../../core/network/api_client.dart' show CharoApiException;
 import '../../../../../core/haptic/haptic_service.dart';
+import '../../../../../core/network/p2p_file_service.dart';
 import '../../../../../core/network/ws_client.dart';
 import '../../../../../core/storage/local_db.dart';
 import '../../../../../core/utils/logger.dart';
@@ -603,6 +604,31 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
 
   MessageItem _parseMessage(dynamic json) {
     final map = json is Map<String, dynamic> ? json : <String, dynamic>{};
+
+    // content бывает Map или JSON-строкой (UI-слой шлёт jsonEncode).
+    // Раньше строка ломала разбор: String['text'] — рантайм-ошибка.
+    final rawContent = map['content'];
+    final contentMap = _contentMap(rawContent);
+
+    String? text = contentMap?['text'] as String? ??
+        (rawContent is String ? rawContent : null);
+    String? mediaUrl = contentMap?['url'] as String?;
+
+    // P2P-файл: байты шли напрямую между устройствами (WebRTC),
+    // на сервере — только метаданные. Если файл уже принят на этом
+    // устройстве — подставляем локальный путь, и бабл открывает его
+    // без обращения к серверу.
+    final p2pFile = contentMap?['p2p_file'];
+    if (p2pFile is Map<String, dynamic>) {
+      final transferId = p2pFile['transfer_id'] as String?;
+      final p2p = P2pFileService.instance;
+      final localPath = transferId != null && p2p != null
+          ? p2p.localPathForTransfer(transferId)
+          : null;
+      if (localPath != null) mediaUrl = localPath;
+      text ??= p2pFile['file_name'] as String?;
+    }
+
     return MessageItem(
       id: map['id'] as String? ?? '',
       chatId: map['chat_id'] as String? ?? map['chatId'] as String? ?? '',
@@ -610,14 +636,28 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
       senderName: map['sender']?['display_name'] as String?,
       isMe: map['is_me'] as bool? ?? false,
       type: map['type'] as String? ?? 'text',
-      text: map['content']?['text'] as String? ?? map['content'] as String?,
-      mediaUrl: map['content']?['url'] as String?,
+      text: text,
+      mediaUrl: mediaUrl,
       isEdited: map['is_edited'] as bool? ?? false,
       isDeleted: map['is_deleted'] as bool? ?? false,
       status: _parseStatus(map['status'] as String?),
       sentAt: map['created_at'] != null ? DateTime.parse(map['created_at'] as String) : DateTime.now(),
       readAt: map['read_at'] != null ? DateTime.parse(map['read_at'] as String) : null,
     );
+  }
+
+  /// content как Map: принимает Map и JSON-строку, иначе null.
+  Map<String, dynamic>? _contentMap(dynamic content) {
+    if (content is Map<String, dynamic>) return content;
+    if (content is String && content.startsWith('{')) {
+      try {
+        final decoded = jsonDecode(content);
+        if (decoded is Map<String, dynamic>) return decoded;
+      } catch (_) {
+        // не JSON — обычный текст
+      }
+    }
+    return null;
   }
 
   MessageStatus _parseStatus(String? status) {
