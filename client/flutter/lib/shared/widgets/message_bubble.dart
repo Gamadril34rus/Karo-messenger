@@ -1,4 +1,6 @@
 // © 2024-2026 Бутаев Алексей Юрьевич. All rights reserved. PROPRIETARY AND CONFIDENTIAL.
+import 'dart:io' show File;
+
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 
@@ -180,7 +182,7 @@ class MessageBubble extends StatelessWidget {
             width: double.infinity,
             height: 200,
             child: mediaUrl != null
-                ? Image.network(mediaUrl!, fit: BoxFit.cover)
+                ? _MediaView.fromUrl(mediaUrl!, fit: BoxFit.cover)
                 : const Icon(Icons.image, size: 48),
           ),
         );
@@ -195,7 +197,7 @@ class MessageBubble extends StatelessWidget {
               alignment: Alignment.center,
               children: [
                 if (mediaThumbnail != null)
-                  Image.network(mediaThumbnail!, fit: BoxFit.cover),
+                  _MediaView.fromUrl(mediaThumbnail!, fit: BoxFit.cover),
                 Container(
                   decoration: const BoxDecoration(
                     color: Colors.black38,
@@ -233,13 +235,12 @@ class MessageBubble extends StatelessWidget {
         );
 
       case 'sticker':
-        return Image.network(
+        return _MediaView.fromUrl(
           mediaUrl ?? '',
           width: 160,
           height: 160,
           fit: BoxFit.contain,
-          errorBuilder: (_, __, ___) =>
-              const Icon(Icons.emoji_symbols, size: 64),
+          fallback: const Icon(Icons.emoji_symbols, size: 64),
         );
 
       case 'gif':
@@ -249,7 +250,7 @@ class MessageBubble extends StatelessWidget {
             width: double.infinity,
             height: 180,
             child: mediaUrl != null
-                ? Image.network(mediaUrl!, fit: BoxFit.cover)
+                ? _MediaView.fromUrl(mediaUrl!, fit: BoxFit.cover)
                 : const Icon(Icons.gif, size: 48),
           ),
         );
@@ -619,6 +620,73 @@ class _MediaPlaceholder extends StatelessWidget {
       child: child,
     );
   }
+}
+
+// ─── Медиа: сетевой URL или локальный P2P-файл ──────────────────────
+//
+// P2P-передача кладёт принятый файл на устройство (см. P2pFileService),
+// и бабл получает mediaUrl в виде локального пути. Image.network на нём
+// падает — поэтому выбираем Image.file для путей с «/» и Image.network
+// для http(s). Ошибка сети/файла показывает аккуратный фолбэк-виджет.
+
+class _MediaView extends StatelessWidget {
+  final String url;
+  final BoxFit fit;
+  final double? width;
+  final double? height;
+  final Widget fallback;
+
+  static bool _isLocal(String u) => u.startsWith('/') && !u.startsWith('//');
+
+  const _MediaView({
+    required this.url,
+    required this.fit,
+    this.width,
+    this.height,
+    required this.fallback,
+  });
+
+  /// Удобный конструктор: _MediaView.fromUrl(path, fit: ...)
+  factory _MediaView.fromUrl(
+    String url, {
+    required BoxFit fit,
+    double? width,
+    double? height,
+    Widget? fallback,
+  }) {
+    return _MediaView(
+      url: url,
+      fit: fit,
+      width: width,
+      height: height,
+      fallback: fallback ?? const Icon(Icons.broken_image_outlined, size: 48),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (url.isEmpty || !_isWellFormed(url)) return fallback;
+
+    if (_isLocal(url)) {
+      return Image.file(
+        File(url),
+        fit: fit,
+        width: width,
+        height: height,
+        errorBuilder: (_, __, ___) => fallback,
+      );
+    }
+    return Image.network(
+      url,
+      fit: fit,
+      width: width,
+      height: height,
+      errorBuilder: (_, __, ___) => fallback,
+    );
+  }
+
+  bool _isWellFormed(String u) =>
+      _isLocal(u) || u.startsWith('http://') || u.startsWith('https://');
 }
 
 // ─── Модели ───────────────────────────────────────────────────────
