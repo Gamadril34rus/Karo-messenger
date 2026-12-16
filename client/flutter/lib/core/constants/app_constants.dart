@@ -156,7 +156,21 @@ class AppConstants {
     {'key': 'amoled', 'label': 'AMOLED'},
   ];
 
-  // ─── Размер текста ────────────────────────────────────────────
+  // Акценты оформления: ключ → отображаемое имя
+  // (цвета — в AppTheme.palettes, превью — AppTheme.accentPreviewColor)
+  static const Map<String, String> accentOptions = {
+    'blue': 'ЧАРО',
+    'tesla': 'Tesla',
+    'graphite': 'Графит',
+    'violet': 'Фиолет',
+    'green': 'Изумруд',
+    'orange': 'Закат',
+    'red': 'Красный',
+    'pink': 'Розовый',
+    'cyan': 'Лагуна',
+  };
+
+  // ─── Размер текста ──────────────────────────────────────────
   static const double textScaleMin = 0.8;
   static const double textScaleMax = 1.8;
   static const double textScaleDefault = 1.0;
@@ -168,12 +182,12 @@ class AppConstants {
     {'key': 'nobody', 'label': 'Никто'},
   ];
 
-  // ─── Анимации ─────────────────────────────────────────────────
+  // ─── Анимации ─────────────────────────────────────────────
   static const Duration animationDurationShort = Duration(milliseconds: 150);
   static const Duration animationDurationMedium = Duration(milliseconds: 300);
   static const Duration animationDurationLong = Duration(milliseconds: 500);
 
-  // ─── Хранилище ────────────────────────────────────────────────
+  // ─── Хранилище ────────────────────────────────────────────
   static const int cacheMaxSizeMB = 512;
   static const int autoDownloadWifiMaxMB = 50;
   static const int autoDownloadMobileMaxMB = 10;
