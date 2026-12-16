@@ -1,3 +1,4 @@
+// © 2024-2026 Бутаев Алексей Юрьевич. All rights reserved. PROPRIETARY AND CONFIDENTIAL.
 name: charo_messenger
 description: ЧАРО — мессенджер нового поколения. Быстрый. Приватный. Мощный. Красивый.
 publish_to: 'none'
@@ -97,6 +98,9 @@ dependencies:
   infinite_scroll_pagination: ^5.1.1
   swipe_to: ^1.0.6
   emoji_picker_flutter: ^4.5.3
+
+  # TTS — озвучивание сообщений системным движком (бесплатно, офлайн)
+  flutter_tts: ^3.8.3
 
   # Desktop
   window_manager: ^0.4.3
