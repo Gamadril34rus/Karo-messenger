@@ -248,7 +248,7 @@ class ApiClient {
       case 400:
         return CharoExceptionType.badRequest;
       case 401:
-        return CharoApiException.type unauthorized_placeholder() => CharoExceptionType.unauthorized;
+        return CharoExceptionType.unauthorized;
       case 403:
         return CharoExceptionType.forbidden;
       case 404:
