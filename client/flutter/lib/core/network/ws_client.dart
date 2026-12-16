@@ -26,7 +26,7 @@ import 'long_poll_transport.dart';
 /// - Автоматический переход на long-polling после 3 подряд неудачных
 ///   попыток WS (типичная картина DPI-блокировки WSS)
 /// - Периодическая попытка вернуться на WS (раз в 5 минут), пока работает fallback
-/// - Режим ЧС: увеличенный интервал heartbeat (экономия батареи)
+/// - Режим ЧС: адаптивный интервал heartbeat (30/60/120 с по классу сети)
 /// - Типизированные события, одинаковые для обоих транспортов
 class WsClient {
   WebSocketChannel? _channel;
@@ -359,19 +359,28 @@ class WsClient {
   // ─── Heartbeat ─────────────────────────────────────────────────
   void _startHeartbeat() {
     _stopHeartbeat();
-    // В режиме ЧС интервал увеличен — экономия батареи
+    _scheduleNextHeartbeat();
+  }
+
+  /// Heartbeat самоперепланируется: интервал перечитывается перед
+  /// каждой отправкой, поэтому смена класса сети в режиме ЧС
+  /// (30 с → 60 с на H → 120 с на Edge) применяется мгновенно,
+  /// без переподключения.
+  void _scheduleNextHeartbeat() {
     final interval = EmergencyModeService.instance.heartbeatInterval;
-    _heartbeatTimer = Timer.periodic(interval, (_) {
-      if (_channel == null) return;
-      try {
-        _channel!.sink.add(jsonEncode({
-          'type': 'ping',
-          'data': {},
-          'timestamp': DateTime.now().millisecondsSinceEpoch,
-        }));
-      } catch (e) {
-        logger.w('WS: heartbeat не отправлен: $e');
+    _heartbeatTimer = Timer(interval, () {
+      if (_channel != null) {
+        try {
+          _channel!.sink.add(jsonEncode({
+            'type': 'ping',
+            'data': {},
+            'timestamp': DateTime.now().millisecondsSinceEpoch,
+          }));
+        } catch (e) {
+          logger.w('WS: heartbeat не отправлен: $e');
+        }
       }
+      _scheduleNextHeartbeat();
     });
   }
 
