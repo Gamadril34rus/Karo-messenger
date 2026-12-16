@@ -7,11 +7,14 @@ import '../utils/logger.dart';
 import 'interceptors/auth_interceptor.dart';
 import 'interceptors/error_interceptor.dart';
 import 'interceptors/anti_block_interceptor.dart';
+import 'network_configurator.dart';
+import 'proxy_config.dart';
 
 /// HTTP-клиент ЧАРО на базе Dio
 ///
 /// Особенности:
 /// - Автоматическая ротация зеркальных доменов при блокировках
+/// - Прокси SOCKS5 / HTTP + DNS-over-HTTPS (анти-блокировки)
 /// - JWT-авторизация с автообновлением токена
 /// - Retry при временных ошибках
 /// - Централизованная обработка ошибок
@@ -46,6 +49,28 @@ class ApiClient {
         logPrint: (o) => logger.d(o),
       ),
     ]);
+
+    // Применяем сохранённые настройки сети (прокси/DoH) сразу после загрузки
+    ProxySettings.instance.ensureLoaded().then((_) {
+      if (!kIsWeb) reconfigureNetwork();
+    });
+  }
+
+  /// Прямой доступ к Dio (для настроек сети и тестов).
+  Dio get dio => _dio;
+
+  /// Повторно применяет конфигурацию прокси/DoH к текущему Dio.
+  /// Вызывается после изменения настроек в UI.
+  void reconfigureNetwork() {
+    configureDioNetwork(
+      _dio,
+      ProxySettings.instance.proxy,
+      ProxySettings.instance.doh,
+    );
+    logger.i(
+      'ApiClient: сеть переконфигурирована (прокси: ${ProxySettings.instance.proxy.display}, '
+      'DoH: ${ProxySettings.instance.doh.enabled ? ProxySettings.instance.doh.provider : 'выкл'})',
+    );
   }
 
   String get _platformHeader {
@@ -223,7 +248,7 @@ class ApiClient {
       case 400:
         return CharoExceptionType.badRequest;
       case 401:
-        return CharoExceptionType.unauthorized;
+        return CharoApiException.type unauthorized_placeholder() => CharoExceptionType.unauthorized;
       case 403:
         return CharoExceptionType.forbidden;
       case 404:

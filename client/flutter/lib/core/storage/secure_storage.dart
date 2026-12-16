@@ -7,6 +7,7 @@ class SecureStorageHelper {
   static const _accessTokenKey = 'access_token';
   static const _refreshTokenKey = 'refresh_token';
   static const _userIdKey = 'user_id';
+  static const _proxyPasswordKey = 'proxy_password';
 
   final FlutterSecureStorage _storage = const FlutterSecureStorage(
     aOptions: AndroidOptions(encryptedSharedPreferences: true),
@@ -48,6 +49,27 @@ class SecureStorageHelper {
 
   Future<void> setUserId(String id) async {
     await _storage.write(key: _userIdKey, value: id);
+  }
+
+  // ─── Proxy (anti-block) ─────────────────────────────────────────
+
+  /// Пароль прокси-сервера (SOCKS5/HTTP auth). Хранится в keychain/
+  /// keystore — не в SharedPreferences.
+  Future<String?> getProxyPassword() async {
+    try {
+      return await _storage.read(key: _proxyPasswordKey);
+    } catch (e) {
+      logger.w('SecureStorage: failed to read proxy password: $e');
+      return null;
+    }
+  }
+
+  Future<void> setProxyPassword(String password) async {
+    await _storage.write(key: _proxyPasswordKey, value: password);
+  }
+
+  Future<void> deleteProxyPassword() async {
+    await _storage.delete(key: _proxyPasswordKey);
   }
 
   // ─── OAuth State ────────────────────────────────────────────────
