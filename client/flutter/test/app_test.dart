@@ -46,6 +46,17 @@ void main() {
       expect(AppConstants.supportedLanguages.length, greaterThanOrEqualTo(10));
     });
 
+    test('themePresets has exactly 7 complete themes', () {
+      expect(AppConstants.themePresets.length, 7);
+      const modes = ['light', 'dark', 'amoled'];
+      const accents = ['blue', 'tesla', 'graphite', 'violet', 'green', 'orange', 'red', 'pink', 'cyan'];
+      for (final preset in AppConstants.themePresets) {
+        expect(preset['mode'], isIn(modes));
+        expect(preset['accent'], isIn(accents));
+        expect(preset['label'], isNotEmpty);
+      }
+    });
+
     test('disappearingTimers is not empty', () {
       expect(AppConstants.disappearingTimers, isNotEmpty);
     });

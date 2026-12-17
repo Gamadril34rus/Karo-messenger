@@ -1,4 +1,3 @@
-// © 2024-2026 Бутаев Алексей Юрьевич. All rights reserved. PROPRIETARY AND CONFIDENTIAL.
 /**
  * WebSocket Connection Manager
  * Обработка real-time соединений для мессенджера
@@ -83,6 +82,17 @@ class ConnectionManager {
         conn.ws.send(payload);
       }
     }
+
+    // ─── Anti-block: зеркалим событие в Redis Stream ──────────────
+    // Клиенты на long-polling (DPI блокирует WSS) читают этот стрим
+    // через GET /sync/poll. MAXLEN ~500 — чтобы стрим не рос бесконечно.
+    try {
+      void this._redis
+        .xadd(`sync:events:${userId}`, 'MAXLEN', '~', '500', '*', 'payload', payload)
+        .catch((err: unknown) => logger.warn(`Sync stream XADD failed: ${String(err)}`));
+    } catch {
+      // degraded mode — Redis недоступен, WS-доставка продолжает работать
+    }
   }
 
   // Отправить в чат (всем участникам)
@@ -117,10 +127,21 @@ class ConnectionManager {
   }
 }
 
+// ─── Shared manager (для REST-fallback: /sync/*) ──────────────────
+// Менеджер создаётся один раз при регистрации WS-роута. REST-маршруты
+// /sync/* используют его для доставки событий (WS + Redis Stream).
+
+let sharedManager: ConnectionManager | null = null;
+
+export function getSharedManager(): ConnectionManager | null {
+  return sharedManager;
+}
+
 // ─── WebSocket Handler ─────────────────────────────────────────────
 
 export function wsHandler(prisma: PrismaClient, redis: Redis) {
   const manager = new ConnectionManager(prisma, redis);
+  sharedManager = manager;
 
   // Heartbeat interval
   const heartbeatInterval = setInterval(() => {
@@ -234,6 +255,10 @@ export function wsHandler(prisma: PrismaClient, redis: Redis) {
             await handleCallHangup(manager, prisma, userId, msg);
             break;
 
+          case 'p2p.signal':
+            await handleP2pSignal(manager, prisma, userId, msg);
+            break;
+
           default:
             logger.warn(`Unknown WS event: ${msg.type}`);
         }
@@ -263,7 +288,7 @@ export function wsHandler(prisma: PrismaClient, redis: Redis) {
 
 // ─── Обработчики событий ───────────────────────────────────────────
 
-async function handleMessageSend(
+export async function handleMessageSend(
   manager: ConnectionManager,
   prisma: PrismaClient,
   senderId: string,
@@ -359,7 +384,7 @@ async function handleMessageSend(
   });
 }
 
-async function handleTyping(
+export async function handleTyping(
   manager: ConnectionManager,
   prisma: PrismaClient,
   userId: string,
@@ -398,7 +423,7 @@ async function handleTyping(
   }
 }
 
-async function handleRead(
+export async function handleRead(
   manager: ConnectionManager,
   prisma: PrismaClient,
   redis: Redis,
@@ -413,7 +438,7 @@ async function handleRead(
     data: { lastReadAt: new Date() },
   });
 
-  // Обновляем статус сообщений на READ
+  // Обобновляем статус сообщений на READ
   await prisma.messageStatus.updateMany({
     where: {
       messageId: lastMessageId as string,
@@ -756,7 +781,7 @@ async function handleCallHangup(
   }
 }
 
-async function handleCallSignal(
+export async function handleCallSignal(
   manager: ConnectionManager,
   prisma: PrismaClient,
   msg: WsMessage,
@@ -789,6 +814,61 @@ async function handleCallSignal(
     logger.info(`Call signal ${msg.type} relayed to ${callMembers.length} participants for call ${callId}`);
   } catch (err) {
     logger.error(`Call signal relay failed: ${err}`);
+  }
+}
+
+// ─── P2P file transfer signaling ─────────────────────────────────────
+//
+// Сервер — только «сваха»: ретранслирует offer/answer/reject/cancel
+// между двумя пользователями. Сами байты файла идут напрямую между
+// устройствами через WebRTC DataChannel (DTLS-шифрование), сервер их
+// не видит и не хранит. Философия ЧАРО: минимум доверия к серверу.
+
+export async function handleP2pSignal(
+  manager: ConnectionManager,
+  prisma: PrismaClient,
+  userId: string,
+  msg: WsMessage,
+): Promise<void> {
+  const { targetUserId, transferId, signal, payload } = msg.data;
+  if (!targetUserId || !transferId || !signal) {
+    logger.warn('P2P signal missing fields');
+    return;
+  }
+
+  try {
+    // Анти-спам: отправитель и получатель должны состоять хотя бы в
+    // одном общем чате. Иначе сигналинг превращается в канал доставки
+    // произвольным пользователям.
+    const myChats = await prisma.chatMember.findMany({
+      where: { userId },
+      select: { chatId: true },
+    });
+
+    const shared = await prisma.chatMember.findFirst({
+      where: {
+        userId: targetUserId as string,
+        chatId: { in: myChats.map((c) => c.chatId) },
+      },
+      select: { userId: true },
+    });
+
+    if (!shared) {
+      logger.warn(`P2P signal denied: ${userId} → ${targetUserId} (нет общего чата)`);
+      return;
+    }
+
+    manager.sendToUser(targetUserId as string, {
+      type: 'p2p.signal',
+      data: {
+        transferId: transferId as string,
+        signal: signal as string,
+        payload: payload ?? null,
+        from: userId,
+      },
+    });
+  } catch (err) {
+    logger.error(`P2P signal relay failed: ${String(err)}`);
   }
 }
 

@@ -4,18 +4,24 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 import 'package:file_picker/file_picker.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/domain/charo_repository.dart';
+import '../../../../core/network/p2p_file_service.dart';
 import '../../../../core/services/reactions_service.dart';
+import '../../../../core/services/transcription_service.dart';
+import '../../../../core/services/tts_service.dart';
 import '../../../../core/services/media_viewer_service.dart';
 import '../../../../core/services/voice_message_service.dart';
 import '../../../../core/services/offline_sync_service.dart';
 import '../../../../core/services/file_upload_service.dart';
 import '../../../../shared/widgets/charo_widgets.dart';
 import '../bloc/chat_detail/chat_bloc.dart';
+import '../widgets/emoji_sticker_sheet.dart';
 import '../../../../shared/widgets/message_bubble.dart';
 import '../../data/message_item.dart';
 
@@ -38,6 +44,11 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
   bool _isRecordingVoice = false;
   Duration _recordingDuration = Duration.zero;
   Timer? _recordingTimer;
+
+  /// Кэш ID собеседника для P2P-передачи (личный чат).
+  /// null — групповой чат или ещё не разрешено.
+  String? _peerId;
+  bool _peerIdResolved = false;
 
   @override
   void initState() {
@@ -455,7 +466,6 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
   Widget _buildVoiceRecordingBar() {
     return Row(
       children: [
-        // Cancel
         IconButton(
           icon: const Icon(Icons.delete_outline, color: Colors.red),
           onPressed: _cancelVoiceRecording,
@@ -511,39 +521,23 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
     final result = await VoiceMessageService.instance.stopRecording();
     setState(() => _isRecordingVoice = false);
 
-    if (result != null) {
-      // Upload voice file first
-      final upload = await FileUploadService.instance.uploadFile(
-        filePath: result.filePath,
-        chatId: widget.chatId,
-        mimeType: 'audio/m4a',
-      );
+    if (result == null) return;
 
-      if (upload != null) {
-        context.read<ChatDetailBloc>().add(ChatDetailMessageSent(
-          chatId: widget.chatId,
-          type: 'voice',
-          content: jsonEncode({
-            'url': upload.url,
-            'duration': result.duration.inSeconds,
-            'waveform': result.waveformData,
-            'file_size': result.fileSize,
-          }),
-        ));
-      } else {
-        // Fallback: send without upload (local path)
-        context.read<ChatDetailBloc>().add(ChatDetailMessageSent(
-          chatId: widget.chatId,
-          type: 'voice',
-          content: jsonEncode({
-            'url': result.filePath,
-            'duration': result.duration.inSeconds,
-            'waveform': result.waveformData,
-            'file_size': result.fileSize,
-          }),
-        ));
-      }
-    }
+    await _sendMediaFile(
+      filePath: result.filePath,
+      type: 'voice',
+      mimeType: 'audio/m4a',
+      p2pExtra: (p2p) => {
+        'duration': result.duration.inSeconds,
+        'waveform': result.waveformData,
+      },
+      serverContent: (upload) => {
+        'url': upload.url,
+        'duration': result.duration.inSeconds,
+        'waveform': result.waveformData,
+        'file_size': upload.fileSize,
+      },
+    );
   }
 
   void _cancelVoiceRecording() async {
@@ -593,35 +587,19 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
   }
 
   void _showEmojiSheet() {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SizedBox(
-        height: 280,
-        child: GridView.builder(
-          padding: const EdgeInsets.all(8),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 8, mainAxisSpacing: 4, crossAxisSpacing: 4),
-          itemCount: 64,
-          itemBuilder: (context, index) {
-            const emojis = ['😀','😂','😍','🥰','😎','🤔','😢','😡','👍','👎','❤️','🔥','🎉','✨','💯','🙏',
-              '🤣','😘','😊','🥺','😤','🤗','😏','🤭','👋','✌️','🤞','💪','🫶','👀','💀','🤡',
-              '🤜💥','😭','🥳','😈','👻','🎃','💀','☠️','🤖','👽','💩','🐱','🐶','🦊','🐼','🐨',
-              '🌈','⭐','🌙','☀️','🌊','🎵','🎶','🎸','🎮','⚽','🏀','🎯','🏆','🥇','🎖️','🏅'];
-            if (index >= emojis.length) return const SizedBox.shrink();
-            return GestureDetector(
-              onTap: () {
-                _messageController.text += emojis[index];
-                Navigator.pop(ctx);
-                _inputFocusNode.requestFocus();
-              },
-              child: Center(child: Text(emojis[index], style: const TextStyle(fontSize: 24))),
-            );
-          },
-        ),
-      ),
+    // Панель «Эмодзи / Стикеры»: эмодзи вставляются в поле ввода,
+    // стикер отправляется сразу как отдельное сообщение
+    EmojiStickerSheet.show(
+      context,
+      onEmojiSelected: (emoji) {
+        _messageController.text += emoji;
+      },
+      onStickerSelected: (stickerPath) {
+        context.read<ChatDetailBloc>().add(ChatDetailStickerSent(
+              chatId: widget.chatId,
+              stickerPath: stickerPath,
+            ));
+      },
     );
   }
 
@@ -653,6 +631,20 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
               const SizedBox(height: 8),
 
               // ─── Action buttons ─────────────────────────────────
+              if (msg.type == 'text' && (msg.text?.isNotEmpty ?? false))
+                CharoTile(
+                  icon: Icons.volume_up_outlined,
+                  iconColor: const Color(0xFF8B5CF6),
+                  title: 'Озвучить',
+                  onTap: () { Navigator.pop(ctx); _speakMessage(msg); },
+                ),
+              if (msg.type == 'voice')
+                CharoTile(
+                  icon: Icons.closed_caption_outlined,
+                  iconColor: const Color(0xFF0EA5E9),
+                  title: 'Распознать в текст',
+                  onTap: () { Navigator.pop(ctx); _transcribeVoice(msg); },
+                ),
               CharoTile(icon: Icons.reply_outlined, iconColor: context.colors.primary, title: 'Ответить',
                   onTap: () { Navigator.pop(ctx); _replyToMessage(msg); }),
               CharoTile(icon: Icons.forward_outlined, iconColor: const Color(0xFF10B981), title: 'Переслать',
@@ -711,55 +703,279 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
     context.read<ChatDetailBloc>().add(ChatDetailMessageDeleted(messageId: msg.id));
   }
 
-  Future<void> _pickImage() async {
-    final result = await FilePicker.platform.pickFiles(type: FileType.image, allowMultiple: false);
-    if (result != null && result.files.single.path != null) {
-      final upload = await FileUploadService.instance.uploadFile(
-        filePath: result.files.single.path!,
-        chatId: widget.chatId,
+  // ─── TTS + транскрипция ────────────────────────────────────────
+
+  /// Озвучить текстовое сообщение системным TTS-движком (офлайн,
+  /// бесплатно). Повторное нажатие во время речи — стоп.
+  void _speakMessage(MessageItem msg) {
+    final tts = TtsService.instance;
+    if (tts.isSpeaking) {
+      tts.stop();
+      return;
+    }
+    tts.speak(msg.text ?? '');
+  }
+
+  /// Распознать голосовое в текст (серверный Whisper, кэш по messageId).
+  /// Результат показываем в диалоге — оттуда можно сразу озвучить.
+  Future<void> _transcribeVoice(MessageItem msg) async {
+    final svc = TranscriptionService.instance;
+
+    var result = svc.cached(msg.id);
+    if (result == null || !result.isUsable) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Распознавание...'),
+          duration: Duration(seconds: 2),
+        ),
       );
-      if (upload != null) {
-        context.read<ChatDetailBloc>().add(ChatDetailMessageSent(
-          chatId: widget.chatId,
-          type: 'image',
-          content: jsonEncode({'url': upload.url, 'thumbnail_url': upload.thumbnailUrl, 'file_name': upload.fileName, 'file_size': upload.fileSize}),
-        ));
+      result = await svc.transcribe(messageId: msg.id, mediaUrl: msg.mediaUrl);
+      if (!mounted) return;
+    }
+
+    if (result == null || !result.isUsable) {
+      _showErrorSnack('Не удалось распознать сообщение');
+      return;
+    }
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Текст сообщения'),
+        content: SelectableText(result.text),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Закрыть'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              TtsService.instance.speak(result.text);
+            },
+            child: const Text('Озвучить'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ─── Отправка медиа: P2P напрямую → сервер как fallback ────────
+
+  /// Разрешить ID собеседника (для личного чата). Результат кэшируется:
+  /// запрос идёт один раз за открытие экрана.
+  Future<String?> _resolvePeerId() async {
+    if (_peerIdResolved) return _peerId;
+    _peerIdResolved = true; // повторных попыток не делаем — при ошибке ниже идём через сервер
+    try {
+      _peerId = await GetIt.instance<CharoRepository>()
+          .getChatPeerId(widget.chatId);
+    } catch (_) {
+      _peerId = null;
+    }
+    return _peerId;
+  }
+
+  /// Единый путь отправки файла/медиа — как в ICQ: сначала напрямую
+  /// между устройствами (WebRTC DataChannel, сервер байты не видит),
+  /// при неудаче — обычная загрузка на сервер.
+  ///
+  /// [p2pExtra] — доп. поля для P2P-сообщения (duration/waveform голосовых).
+  /// [serverContent] — контент сообщения для серверного пути (url и т.п.).
+  Future<void> _sendMediaFile({
+    required String filePath,
+    required String type,
+    String? mimeType,
+    Map<String, dynamic> Function(P2pSendResult)? p2pExtra,
+    required Map<String, dynamic> Function(UploadedFileResult upload) serverContent,
+  }) async {
+    final p2p = P2pFileService.instance;
+    final recipientId = p2p == null ? null : await _resolvePeerId();
+
+    // 1. Прямая передача (только личные чаты)
+    if (p2p != null && recipientId != null) {
+      final outcome = await _trySendP2p(
+        p2p: p2p,
+        filePath: filePath,
+        recipientId: recipientId,
+        type: type,
+        mimeType: mimeType,
+        p2pExtra: p2pExtra,
+      );
+      switch (outcome) {
+        case _P2pOutcome.sent:
+          return; // сообщение с p2p_file-метаданными уже отправлено
+        case _P2pOutcome.rejected:
+          return; // выбор получателя уважаем — на сервер не дублируем
+        case _P2pOutcome.cancelled:
+          return; // передумал сам
+        case _P2pOutcome.failed:
+          break; // сеть/таймаут — уходим в серверный fallback
       }
     }
+
+    // 2. Серверный путь (как раньше)
+    final upload = await FileUploadService.instance.uploadFile(
+      filePath: filePath,
+      chatId: widget.chatId,
+      mimeType: mimeType,
+    );
+    if (upload == null) {
+      _showErrorSnack('Не удалось отправить файл');
+      return;
+    }
+    if (!mounted) return;
+    context.read<ChatDetailBloc>().add(ChatDetailMessageSent(
+      chatId: widget.chatId,
+      type: type,
+      content: jsonEncode(serverContent(upload)),
+    ));
+  }
+
+  Future<_P2pOutcome> _trySendP2p({
+    required P2pFileService p2p,
+    required String filePath,
+    required String recipientId,
+    required String type,
+    String? mimeType,
+    Map<String, dynamic> Function(P2pSendResult)? p2pExtra,
+  }) async {
+    // Всё, что понадобится после await: экран может закрыться во время
+    // передачи (пользователь ушёл из чата) — context уже недействителен.
+    final bloc = context.read<ChatDetailBloc>();
+    final messenger = ScaffoldMessenger.of(context);
+    final rootNav = Navigator.of(context, rootNavigator: true);
+
+    final progress = StreamController<P2pProgress>.broadcast();
+    String? cancelTransferId;
+
+    // DialogRoute вместо showDialog: push регистрируется в стеке
+    // синхронно, и мгновенный отказ sendFile (офлайн/Edge) не может
+    // закрыть «не тот» экран.
+    final route = DialogRoute<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _P2pProgressDialog(
+        stream: progress.stream,
+        onCancel: () {
+          final id = cancelTransferId;
+          if (id != null) p2p.cancelOutgoing(id);
+        },
+      ),
+    );
+    rootNav.push(route);
+
+    final result = await p2p.sendFile(
+      filePath: filePath,
+      chatId: widget.chatId,
+      recipientId: recipientId,
+      mimeType: mimeType,
+      onProgress: (p) {
+        cancelTransferId = p.transferId;
+        progress.add(p);
+      },
+    );
+
+    // Диалог мог закрыть только кнопка «Отменить» (back тоже мог
+    // снять) — иначе снимаем сами, мягкой анимацией.
+    if (route.isActive) {
+      rootNav.removeRoute(route);
+    }
+    await progress.close();
+
+    if (!result.ok) {
+      switch (result.reason) {
+        case P2pFailReason.rejected:
+          messenger.showSnackBar(const SnackBar(
+            content: Text('Получатель отклонил прямую передачу'),
+            duration: Duration(seconds: 3),
+          ));
+          return _P2pOutcome.rejected;
+        case P2pFailReason.cancelled:
+          return _P2pOutcome.cancelled;
+        case _:
+          return _P2pOutcome.failed;
+      }
+    }
+
+    // Успех: байты ушли напрямую. В сообщении — только метаданные
+    // (transfer_id + имя/размер), сервер файл не хранит и не пересылал.
+    final content = <String, dynamic>{
+      'p2p_file': {
+        'transfer_id': result.transferId,
+        'file_name': result.fileName,
+        'file_size': result.fileSize,
+        if (mimeType != null) 'mime': mimeType,
+      },
+      ...?p2pExtra?.call(result),
+    };
+    bloc.add(ChatDetailMessageSent(
+      chatId: widget.chatId,
+      type: type,
+      content: jsonEncode(content),
+    ));
+    messenger.showSnackBar(SnackBar(
+      content: Text(
+        '«${result.fileName}» доставлен напрямую — сервер файл не видел',
+      ),
+      duration: const Duration(seconds: 3),
+    ));
+    return _P2pOutcome.sent;
+  }
+
+  void _showErrorSnack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), duration: const Duration(seconds: 3)),
+    );
+  }
+
+  Future<void> _pickImage() async {
+    final result = await FilePicker.platform.pickFiles(type: FileType.image, allowMultiple: false);
+    final path = result?.files.single.path;
+    if (path == null) return;
+    await _sendMediaFile(
+      filePath: path,
+      type: 'image',
+      serverContent: (u) => {
+        'url': u.url,
+        'thumbnail_url': u.thumbnailUrl,
+        'file_name': u.fileName,
+        'file_size': u.fileSize,
+      },
+    );
   }
 
   Future<void> _pickVideo() async {
     final result = await FilePicker.platform.pickFiles(type: FileType.video, allowMultiple: false);
-    if (result != null && result.files.single.path != null) {
-      final upload = await FileUploadService.instance.uploadFile(
-        filePath: result.files.single.path!,
-        chatId: widget.chatId,
-      );
-      if (upload != null) {
-        context.read<ChatDetailBloc>().add(ChatDetailMessageSent(
-          chatId: widget.chatId,
-          type: 'video',
-          content: jsonEncode({'url': upload.url, 'thumbnail_url': upload.thumbnailUrl, 'file_name': upload.fileName, 'file_size': upload.fileSize}),
-        ));
-      }
-    }
+    final path = result?.files.single.path;
+    if (path == null) return;
+    await _sendMediaFile(
+      filePath: path,
+      type: 'video',
+      serverContent: (u) => {
+        'url': u.url,
+        'thumbnail_url': u.thumbnailUrl,
+        'file_name': u.fileName,
+        'file_size': u.fileSize,
+      },
+    );
   }
 
   Future<void> _pickFile() async {
     final result = await FilePicker.platform.pickFiles(allowMultiple: false);
-    if (result != null && result.files.single.path != null) {
-      final upload = await FileUploadService.instance.uploadFile(
-        filePath: result.files.single.path!,
-        chatId: widget.chatId,
-      );
-      if (upload != null) {
-        context.read<ChatDetailBloc>().add(ChatDetailMessageSent(
-          chatId: widget.chatId,
-          type: 'file',
-          content: jsonEncode({'url': upload.url, 'file_name': upload.fileName, 'file_size': upload.fileSize}),
-        ));
-      }
-    }
+    final path = result?.files.single.path;
+    if (path == null) return;
+    await _sendMediaFile(
+      filePath: path,
+      type: 'file',
+      serverContent: (u) => {
+        'url': u.url,
+        'file_name': u.fileName,
+        'file_size': u.fileSize,
+      },
+    );
   }
   void _sendLocation() {
     context.read<ChatDetailBloc>().add(ChatDetailLocationSent(chatId: widget.chatId));
@@ -931,6 +1147,94 @@ class _RecordingWaveformState extends State<_RecordingWaveform> {
           );
         }).toList(),
       ),
+    );
+  }
+}
+
+// ─── P2P: исходящая прямая передача ─────────────────────────────────
+
+/// Результат попытки прямой передачи (для решения о fallback).
+enum _P2pOutcome {
+  /// Байты ушли напрямую, сообщение с p2p_file-метаданными отправлено.
+  sent,
+
+  /// Получатель нажал «Отклонить» — серверный fallback не делаем.
+  rejected,
+
+  /// Отправитель сам отменил из диалога прогресса.
+  cancelled,
+
+  /// Сеть/таймаут/канал — уместен серверный fallback.
+  failed,
+}
+
+/// Диалог прогресса прямой передачи: фаза, прогресс-бар, отмена.
+///
+/// barrierDismissible: false — передачу нельзя прервать случайным тапом
+/// мимо; осознанно только кнопкой «Отменить».
+class _P2pProgressDialog extends StatelessWidget {
+  final Stream<P2pProgress> stream;
+  final VoidCallback onCancel;
+
+  const _P2pProgressDialog({required this.stream, required this.onCancel});
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Прямая передача'),
+      content: StreamBuilder<P2pProgress>(
+        stream: stream,
+        builder: (context, snapshot) {
+          final p = snapshot.data;
+          final transferring = p?.phase == P2pPhase.transferring;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                p?.fileName ?? 'Файл',
+                style: context.typography.titleSmall,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 12),
+              LinearProgressIndicator(
+                // До начала передачи точный % неизвестен — показываем
+                // индикатор «загрузки» без значения.
+                value: transferring ? p!.fraction : null,
+                minHeight: 6,
+                borderRadius: BorderRadius.circular(3),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                p == null
+                    ? 'Подготовка…'
+                    : '${p.phase.label} • ${(p.fraction * 100).round()}%',
+                style: context.typography.bodySmall,
+              ),
+              const SizedBox(height: 2),
+              Text(
+                p == null
+                    ? ''
+                    : '${P2pFileService.formatSize(p.bytesTransferred)}'
+                      ' / ${P2pFileService.formatSize(p.fileSize)}',
+                style: context.typography.bodySmall?.copyWith(
+                  color: context.colors.outline,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Файл идёт напрямую между устройствами (зашифрован DTLS), '
+                'сервер его не видит.',
+                style: context.typography.bodySmall,
+              ),
+            ],
+          );
+        },
+      ),
+      actions: [
+        TextButton(onPressed: onCancel, child: const Text('Отменить')),
+      ],
     );
   }
 }

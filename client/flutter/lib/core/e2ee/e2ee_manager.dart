@@ -1,5 +1,6 @@
 // © 2024-2026 Бутаев Алексей Юрьевич. All rights reserved. PROPRIETARY AND CONFIDENTIAL.
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 import '../network/api_client.dart';
 import '../utils/logger.dart';
@@ -62,6 +63,28 @@ class E2EEKeyManager {
   /// Установить API-клиент (stub — noop)
   void setApiClient(ApiClient apiClient) {
     logger.i('E2EE: API client set (stub)');
+  }
+
+  /// Зашифровать файл для конкретного получателя (stub).
+  ///
+  /// Возвращает base64. Полноценная реализация появится вместе с
+  /// миграцией на libsignal_protocol_dart; сейчас транспорт уже
+  /// шифруется на своём уровне (TLS для серверной загрузки, DTLS для
+  /// P2P DataChannel), а stub гарантирует корректный round-trip:
+  /// decryptFileData(encryptFileData(x)) == x.
+  Future<String> encryptFileData(String remoteUserId, Uint8List fileBytes) async {
+    logger.w('E2EE: encryptFileData is stub — returning base64 as is');
+    return base64Encode(fileBytes);
+  }
+
+  /// Расшифровать файл от отправителя (stub — см. encryptFileData).
+  Future<Uint8List> decryptFileData(String remoteUserId, String base64Data) async {
+    logger.w('E2EE: decryptFileData is stub — returning data as is');
+    try {
+      return base64Decode(base64Data);
+    } catch (_) {
+      return Uint8List(0);
+    }
   }
 
   /// Расшифровать с ключом восстановления (stub — возвращает как есть)

@@ -211,6 +211,20 @@ class CharoApiRepository implements CharoRepository {
     await _apiClient.delete('/api/v1/chats/$chatId');
   }
 
+  @override
+  Future<String?> getChatPeerId(String chatId) async {
+    // Сервер сам знает, кто «я» (из токена), и подставляет peer_id
+    // для личных чатов. Для групп придёт null.
+    try {
+      final response = await _apiClient.get('/api/v1/chats/$chatId');
+      return response.asMap['peer_id'] as String?;
+    } catch (_) {
+      // Чат недоступен (нет сети) — P2P не стартуем, файл уйдёт через
+      // сервер при первой возможности.
+      return null;
+    }
+  }
+
   // ─── Messages ──────────────────────────────────────────────────
 
   @override

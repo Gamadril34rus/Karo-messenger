@@ -89,40 +89,14 @@ class AppConstants {
     },
   };
 
-  // ─── Языки (все языки России + основные мировые) ──────────────
+  // ─── Языки (15: русский регион + основные мировые) ────────────
   static const Map<String, String> supportedLanguages = {
-    // Официальные языки России
+    // Русский мир
     'ru': 'Русский',
     'tt': 'Татарча',
-    'ba': 'Башҡортса',
-    'ce': 'Нохчийн',
-    'cv': 'Чӑвашла',
-    'hy': 'Հայերեն',
-    'sah': 'Саха тыла',
-    'bxr': 'Буряад',
-    'os': 'Ирон',
-    'mhr': 'Марий',
-    'udm': 'Удмурт',
-    'kom': 'Коми',
-    'kum': 'Къумукъ',
-    'av': 'Авар',
-    'lez': 'Лезги',
-    'tab': 'Табасаран',
-    'kbd': 'Адыгэбзэ',
-    'ady': 'Адыгабзэ',
-    'krc': 'Къарачай-Малкъар',
-    'myv': 'Эрзянь',
-    'mdf': 'Мокшень',
-    'tyv': 'Тыва дыл',
-    'alt': 'Алтай тил',
-    'hak': 'Хакас',
-    'eve': 'Эвэды',
-    'chm': 'Мари',
-    'koi': 'Перем коми',
-    'sr_Cyrl': 'Српски',
-    'kk': 'Қазақша',
-    'be': 'Беларуская',
     'uk': 'Українська',
+    'be': 'Беларуская',
+    'kk': 'Қазақша',
 
     // Мировые языки
     'en': 'English',
@@ -130,12 +104,11 @@ class AppConstants {
     'fr': 'Français',
     'es': 'Español',
     'pt': 'Português',
+    'it': 'Italiano',
+    'ar': 'العربية',
     'zh': '中文',
     'ja': '日本語',
     'ko': '한국어',
-    'ar': 'العربية',
-    'hi': 'हिन्दी',
-    'tr': 'Türkçe',
   };
 
   static List<Locale> supportedLocales = supportedLanguages.keys
@@ -149,14 +122,20 @@ class AppConstants {
   ];
 
   // ─── Темы ─────────────────────────────────────────────────────
-  static const List<Map<String, String>> themeOptions = [
-    {'key': 'system', 'label': 'Системная'},
-    {'key': 'light', 'label': 'Светлая'},
-    {'key': 'dark', 'label': 'Тёмная'},
-    {'key': 'amoled', 'label': 'AMOLED'},
+  /// Готовые темы оформления (в духе Telegram): каждая тема —
+  /// зафиксированная пара «режим + акцент». 7 тем вместо
+  /// произвольной комбинации режима и акцента.
+  static const List<Map<String, String>> themePresets = [
+    {'key': 'charo',       'label': 'ЧАРО',        'mode': 'light',  'accent': 'blue'},
+    {'key': 'charo_dark',  'label': 'ЧАРО Тёмная', 'mode': 'dark',   'accent': 'blue'},
+    {'key': 'amoled',      'label': 'AMOLED',     'mode': 'amoled', 'accent': 'blue'},
+    {'key': 'tesla',       'label': 'Tesla',       'mode': 'dark',   'accent': 'tesla'},
+    {'key': 'graphite',    'label': 'Графит',     'mode': 'light',  'accent': 'graphite'},
+    {'key': 'emerald',     'label': 'Изумруд',     'mode': 'light',  'accent': 'green'},
+    {'key': 'lagoon',      'label': 'Лагуна',     'mode': 'dark',   'accent': 'cyan'},
   ];
 
-  // ─── Размер текста ────────────────────────────────────────────
+  // ─── Размер текста ──────────────────────────────────────────
   static const double textScaleMin = 0.8;
   static const double textScaleMax = 1.8;
   static const double textScaleDefault = 1.0;
@@ -168,12 +147,12 @@ class AppConstants {
     {'key': 'nobody', 'label': 'Никто'},
   ];
 
-  // ─── Анимации ─────────────────────────────────────────────────
+  // ─── Анимации ─────────────────────────────────────────────
   static const Duration animationDurationShort = Duration(milliseconds: 150);
   static const Duration animationDurationMedium = Duration(milliseconds: 300);
   static const Duration animationDurationLong = Duration(milliseconds: 500);
 
-  // ─── Хранилище ────────────────────────────────────────────────
+  // ─── Хранилище ────────────────────────────────────────────
   static const int cacheMaxSizeMB = 512;
   static const int autoDownloadWifiMaxMB = 50;
   static const int autoDownloadMobileMaxMB = 10;

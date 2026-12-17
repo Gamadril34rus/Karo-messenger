@@ -8,6 +8,7 @@ import '../../../../../core/domain/charo_repository.dart';
 import '../../../../../core/e2ee/e2ee_manager.dart';
 import '../../../../../core/network/api_client.dart' show CharoApiException;
 import '../../../../../core/haptic/haptic_service.dart';
+import '../../../../../core/network/p2p_file_service.dart';
 import '../../../../../core/network/ws_client.dart';
 import '../../../../../core/storage/local_db.dart';
 import '../../../../../core/utils/logger.dart';
@@ -128,6 +129,16 @@ final class ChatDetailGifSent extends ChatDetailEvent {
   ChatDetailGifSent({required this.chatId});
   @override
   List<Object?> get props => [chatId];
+}
+
+/// Отправка стикера из встроенного набора.
+/// [stickerPath] — путь к ассету, например assets/stickers/charo_cats/cat.png
+final class ChatDetailStickerSent extends ChatDetailEvent {
+  final String chatId;
+  final String stickerPath;
+  ChatDetailStickerSent({required this.chatId, required this.stickerPath});
+  @override
+  List<Object?> get props => [chatId, stickerPath];
 }
 
 final class ChatDetailCallInitiated extends ChatDetailEvent {
@@ -295,6 +306,7 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
     on<ChatDetailContactSent>(_onContactSent);
     on<ChatDetailPollCreated>(_onPollCreated);
     on<ChatDetailGifSent>(_onGifSent);
+    on<ChatDetailStickerSent>(_onStickerSent);
     on<ChatDetailCallInitiated>(_onCallInitiated);
     on<ChatDetailMuteToggled>(_onMuteToggled);
     on<ChatDetailDisappearingSet>(_onDisappearingSet);
@@ -453,6 +465,28 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
     _repository.sendMessage(event.chatId, 'gif', {'action': 'search_gif'});
   }
 
+  void _onStickerSent(ChatDetailStickerSent event, Emitter<ChatDetailState> emit) {
+    // Стикер уходит как сообщение типа sticker; путь к ассету — в mediaUrl
+    _repository.sendMessage(event.chatId, 'sticker', {
+      'mediaUrl': event.stickerPath,
+    });
+
+    // Оптимистичное обновление — как у обычного сообщения
+    final current = state;
+    if (current is! ChatDetailLoaded) return;
+    final optimistic = MessageItem(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      chatId: event.chatId,
+      senderId: 'me',
+      isMe: true,
+      type: 'sticker',
+      mediaUrl: event.stickerPath,
+      status: MessageStatus.sending,
+      sentAt: DateTime.now(),
+    );
+    emit(current.copyWith(messages: [...current.messages, optimistic]));
+  }
+
   void _onCallInitiated(ChatDetailCallInitiated event, Emitter<ChatDetailState> emit) {
     _wsClient.send('call.initiate', {
       'chatId': event.chatId,
@@ -603,6 +637,31 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
 
   MessageItem _parseMessage(dynamic json) {
     final map = json is Map<String, dynamic> ? json : <String, dynamic>{};
+
+    // content бывает Map или JSON-строкой (UI-слой шлёт jsonEncode).
+    // Раньше строка ломала разбор: String['text'] — рантайм-ошибка.
+    final rawContent = map['content'];
+    final contentMap = _contentMap(rawContent);
+
+    String? text = contentMap?['text'] as String? ??
+        (rawContent is String ? rawContent : null);
+    String? mediaUrl = contentMap?['url'] as String?;
+
+    // P2P-файл: байты шли напрямую между устройствами (WebRTC),
+    // на сервере — только метаданные. Если файл уже принят на этом
+    // устройстве — подставляем локальный путь, и бабл открывает его
+    // без обращения к серверу.
+    final p2pFile = contentMap?['p2p_file'];
+    if (p2pFile is Map<String, dynamic>) {
+      final transferId = p2pFile['transfer_id'] as String?;
+      final p2p = P2pFileService.instance;
+      final localPath = transferId != null && p2p != null
+          ? p2p.localPathForTransfer(transferId)
+          : null;
+      if (localPath != null) mediaUrl = localPath;
+      text ??= p2pFile['file_name'] as String?;
+    }
+
     return MessageItem(
       id: map['id'] as String? ?? '',
       chatId: map['chat_id'] as String? ?? map['chatId'] as String? ?? '',
@@ -610,14 +669,28 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
       senderName: map['sender']?['display_name'] as String?,
       isMe: map['is_me'] as bool? ?? false,
       type: map['type'] as String? ?? 'text',
-      text: map['content']?['text'] as String? ?? map['content'] as String?,
-      mediaUrl: map['content']?['url'] as String?,
+      text: text,
+      mediaUrl: mediaUrl,
       isEdited: map['is_edited'] as bool? ?? false,
       isDeleted: map['is_deleted'] as bool? ?? false,
       status: _parseStatus(map['status'] as String?),
       sentAt: map['created_at'] != null ? DateTime.parse(map['created_at'] as String) : DateTime.now(),
       readAt: map['read_at'] != null ? DateTime.parse(map['read_at'] as String) : null,
     );
+  }
+
+  /// content как Map: принимает Map и JSON-строку, иначе null.
+  Map<String, dynamic>? _contentMap(dynamic content) {
+    if (content is Map<String, dynamic>) return content;
+    if (content is String && content.startsWith('{')) {
+      try {
+        final decoded = jsonDecode(content);
+        if (decoded is Map<String, dynamic>) return decoded;
+      } catch (_) {
+        // не JSON — обычный текст
+      }
+    }
+    return null;
   }
 
   MessageStatus _parseStatus(String? status) {

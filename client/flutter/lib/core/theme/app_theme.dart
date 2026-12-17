@@ -1,6 +1,44 @@
 // © 2024-2026 Бутаев Алексей Юрьевич. All rights reserved. PROPRIETARY AND CONFIDENTIAL.
 import 'package:flutter/material.dart';
 
+/// Акцент оформления ЧАРО.
+///
+/// Дизайн-философия — «строгое, но красочное» в духе Apple и Tesla:
+/// нейтральная база, чистая геометрия, и один выразительный акцент,
+/// который пользователь выбирает под себя.
+enum CharoAccent {
+  /// ЧАРО Синий — фирменный, по умолчанию
+  blue,
+
+  /// Tesla Red — строгий премиум: красный на графите
+  tesla,
+
+  /// Графит — Apple-style: нейтральный серый + синий вторичный
+  graphite,
+
+  violet,
+  green,
+  orange,
+  red,
+  pink,
+  cyan,
+}
+
+/// Палитра акцента: варианты для светлой и тёмной темы
+class AccentPalette {
+  final Color primaryLight;
+  final Color primaryDark;
+  final Color secondaryLight;
+  final Color secondaryDark;
+
+  const AccentPalette({
+    required this.primaryLight,
+    required this.primaryDark,
+    required this.secondaryLight,
+    required this.secondaryDark,
+  });
+}
+
 /// Тема ЧАРО — минималистичная, динамичная, изящная.
 ///
 /// Принципы:
@@ -11,23 +49,113 @@ import 'package:flutter/material.dart';
 class AppTheme {
   AppTheme._();
 
-  // ─── Цвета ────────────────────────────────────────────────────
+  // ─── Палитры акцентов ──────────────────────────────────────────
 
-  static const Color primaryLight = Color(0xFF2563EB);  // Charo Blue
+  static const Map<CharoAccent, AccentPalette> palettes = {
+    CharoAccent.blue: AccentPalette(
+      primaryLight: Color(0xFF2563EB), // Charo Blue
+      primaryDark: Color(0xFF60A5FA),
+      secondaryLight: Color(0xFF8B5CF6), // Violet accent
+      secondaryDark: Color(0xFFA78BFA),
+    ),
+    CharoAccent.tesla: AccentPalette(
+      // Tesla Red: фирменный #E31937 — строгий, энергичный
+      primaryLight: Color(0xFFE31937),
+      primaryDark: Color(0xFFFF5A5F),
+      secondaryLight: Color(0xFF1F2937), // графитовый вторичный
+      secondaryDark: Color(0xFF9CA3AF),
+    ),
+    CharoAccent.graphite: AccentPalette(
+      // Apple Graphite: нейтральный серый + классический Apple Blue
+      primaryLight: Color(0xFF3A3A3C),
+      primaryDark: Color(0xFFAEAEB2),
+      secondaryLight: Color(0xFF007AFF),
+      secondaryDark: Color(0xFF0A84FF),
+    ),
+    CharoAccent.violet: AccentPalette(
+      primaryLight: Color(0xFF8B5CF6),
+      primaryDark: Color(0xFFA78BFA),
+      secondaryLight: Color(0xFF2563EB),
+      secondaryDark: Color(0xFF60A5FA),
+    ),
+    CharoAccent.green: AccentPalette(
+      primaryLight: Color(0xFF059669), // изумруд
+      primaryDark: Color(0xFF34D399),
+      secondaryLight: Color(0xFF10B981),
+      secondaryDark: Color(0xFF6EE7B7),
+    ),
+    CharoAccent.orange: AccentPalette(
+      primaryLight: Color(0xFFEA580C), // закат
+      primaryDark: Color(0xFFFB923C),
+      secondaryLight: Color(0xFFF59E0B),
+      secondaryDark: Color(0xFFFBBF24),
+    ),
+    CharoAccent.red: AccentPalette(
+      primaryLight: Color(0xFFDC2626),
+      primaryDark: Color(0xFFF87171),
+      secondaryLight: Color(0xFFEF4444),
+      secondaryDark: Color(0xFFFCA5A5),
+    ),
+    CharoAccent.pink: AccentPalette(
+      primaryLight: Color(0xFFDB2777),
+      primaryDark: Color(0xFFF472B6),
+      secondaryLight: Color(0xFFEC4899),
+      secondaryDark: Color(0xFFF9A8D4),
+    ),
+    CharoAccent.cyan: AccentPalette(
+      primaryLight: Color(0xFF0891B2), // лагуна
+      primaryDark: Color(0xFF22D3EE),
+      secondaryLight: Color(0xFF06B6D4),
+      secondaryDark: Color(0xFF67E8F9),
+    ),
+  };
+
+  // ─── Легаси-цвета (обратная совместимость) ──────────────────
+
+  static const Color primaryLight = Color(0xFF2563EB); // Charo Blue
   static const Color primaryDark = Color(0xFF60A5FA);
-  static const Color accentLight = Color(0xFF8B5CF6);   // Violet accent
+  static const Color accentLight = Color(0xFF8B5CF6); // Violet accent
   static const Color accentDark = Color(0xFFA78BFA);
   static const Color success = Color(0xFF10B981);
   static const Color warning = Color(0xFFF59E0B);
   static const Color error = Color(0xFFEF4444);
   static const Color info = Color(0xFF3B82F6);
 
-  // ─── Светлая тема ─────────────────────────────────────────────
+  // ─── Хелперы ──────────────────────────────────────────────
 
-  static ThemeData light() {
+  /// Акцент по строковому ключу из настроек ('blue', 'tesla', ...).
+  /// Неизвестное значение → дефолтный ЧАРО Синий.
+  static CharoAccent accentFromKey(String? key) {
+    switch (key) {
+      case 'tesla':
+        return CharoAccent.tesla;
+      case 'graphite':
+        return CharoAccent.graphite;
+      case 'violet':
+        return CharoAccent.violet;
+      case 'green':
+        return CharoAccent.green;
+      case 'orange':
+        return CharoAccent.orange;
+      case 'red':
+        return CharoAccent.red;
+      case 'pink':
+        return CharoAccent.pink;
+      case 'cyan':
+        return CharoAccent.cyan;
+      case 'blue':
+      default:
+        return CharoAccent.blue;
+    }
+  }
+
+  // ─── Светлая тема ─────────────────────────────────────────
+
+  static ThemeData light([CharoAccent accent = CharoAccent.blue]) {
+    final palette = palettes[accent]!;
     final colorScheme = ColorScheme.light(
-      primary: primaryLight,
-      secondary: accentLight,
+      primary: palette.primaryLight,
+      secondary: palette.secondaryLight,
       surface: const Color(0xFFFAFAFA),
       onSurface: const Color(0xFF1A1A2E),
       error: error,
@@ -38,12 +166,13 @@ class AppTheme {
     return _buildTheme(colorScheme, Brightness.light);
   }
 
-  // ─── Тёмная тема ──────────────────────────────────────────────
+  // ─── Тёмная тема ──────────────────────────────────────────
 
-  static ThemeData dark() {
+  static ThemeData dark([CharoAccent accent = CharoAccent.blue]) {
+    final palette = palettes[accent]!;
     final colorScheme = ColorScheme.dark(
-      primary: primaryDark,
-      secondary: accentDark,
+      primary: palette.primaryDark,
+      secondary: palette.secondaryDark,
       surface: const Color(0xFF0F172A),
       onSurface: const Color(0xFFE2E8F0),
       error: const Color(0xFFF87171),
@@ -57,23 +186,27 @@ class AppTheme {
     return _buildTheme(colorScheme, Brightness.dark);
   }
 
-  // ─── AMOLED тема ──────────────────────────────────────────────
+  // ─── AMOLED тема ─────────────────────────────────────────
 
-  static ThemeData amoled() {
+  static ThemeData amoled([CharoAccent accent = CharoAccent.blue]) {
+    final palette = palettes[accent]!;
     final colorScheme = ColorScheme.dark(
-      primary: primaryDark,
-      secondary: accentDark,
+      primary: palette.primaryDark,
+      secondary: palette.secondaryDark,
       surface: Colors.black,
       onSurface: const Color(0xFFE2E8F0),
       error: const Color(0xFFF87171),
       outline: const Color(0xFF1E293B),
       outlineVariant: const Color(0xFF0F172A),
+      surfaceContainerHighest: const Color(0xFF101826),
+      surfaceContainerHigh: const Color(0xFF0B1220),
+      surfaceContainer: const Color(0xFF050A14),
     );
 
     return _buildTheme(colorScheme, Brightness.dark);
   }
 
-  // ─── Общий билдер ─────────────────────────────────────────────
+  // ─── Общий билдер ─────────────────────────────────────────
 
   static ThemeData _buildTheme(ColorScheme colors, Brightness brightness) {
     final isDark = brightness == Brightness.dark;
@@ -84,7 +217,7 @@ class AppTheme {
       brightness: brightness,
       fontFamily: 'CharoSans',
 
-      // ── Типографика ────────────────────────────────────────────
+      // ── Типографика ──────────────────────────────────────────
       textTheme: TextTheme(
         displayLarge: TextStyle(
           fontSize: 32,
@@ -158,7 +291,7 @@ class AppTheme {
         ),
       ),
 
-      // ── AppBar ──────────────────────────────────────────────────
+      // ── AppBar ──────────────────────────────────────────────
       appBarTheme: AppBarTheme(
         elevation: 0,
         scrolledUnderElevation: isDark ? 0.5 : 0,
@@ -172,7 +305,7 @@ class AppTheme {
         ),
       ),
 
-      // ── Карточки ────────────────────────────────────────────────
+      // ── Карточки ────────────────────────────────────────────
       cardTheme: CardThemeData(
         elevation: 0,
         color: colors.outlineVariant,
@@ -181,7 +314,7 @@ class AppTheme {
         ),
       ),
 
-      // ── Чипы ────────────────────────────────────────────────────
+      // ── Чипы ──────────────────────────────────────────────
       chipTheme: ChipThemeData(
         backgroundColor: colors.outlineVariant,
         shape: RoundedRectangleBorder(
@@ -189,7 +322,7 @@ class AppTheme {
         ),
       ),
 
-      // ── Диалоги ─────────────────────────────────────────────────
+      // ── Диалоги ─────────────────────────────────────────────
       dialogTheme: DialogThemeData(
         backgroundColor: colors.surface,
         elevation: 0,
@@ -198,7 +331,7 @@ class AppTheme {
         ),
       ),
 
-      // ── BottomSheet ─────────────────────────────────────────────
+      // ── BottomSheet ───────────────────────────────────────
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: colors.surface,
         shape: const RoundedRectangleBorder(
@@ -206,7 +339,7 @@ class AppTheme {
         ),
       ),
 
-      // ── FloatingActionButton ────────────────────────────────────
+      // ── FloatingActionButton ──────────────────────────────
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: colors.primary,
         foregroundColor: Colors.white,
@@ -216,7 +349,7 @@ class AppTheme {
         ),
       ),
 
-      // ── Ввод ────────────────────────────────────────────────────
+      // ── Ввод ────────────────────────────────────────────
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: colors.outlineVariant,
@@ -234,14 +367,14 @@ class AppTheme {
         ),
       ),
 
-      // ── Разделители ─────────────────────────────────────────────
+      // ── Разделители ─────────────────────────────────────
       dividerTheme: DividerThemeData(
         color: colors.outline,
         thickness: 0.5,
         space: 0,
       ),
 
-      // ── Снэкбары ────────────────────────────────────────────────
+      // ── Снэкбары ────────────────────────────────────────
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
@@ -249,7 +382,7 @@ class AppTheme {
         ),
       ),
 
-      // ── Анимации ────────────────────────────────────────────────
+      // ── Анимации ────────────────────────────────────────
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
           TargetPlatform.android: _CharoPageTransitionsBuilder(),
@@ -296,7 +429,7 @@ extension CharoColors on BuildContext {
   TextTheme get typography => Theme.of(this).textTheme;
   bool get isDarkMode => Theme.of(this).brightness == Brightness.dark;
 
-  // ─── Custom semantic colors (not in ColorScheme) ──────────────
+  // ─── Custom semantic colors (not in ColorScheme) ──────────
   Color get success => isDarkMode ? const Color(0xFF34D399) : AppTheme.success;
   Color get warning => isDarkMode ? const Color(0xFFFBBF24) : AppTheme.warning;
   Color get info => isDarkMode ? const Color(0xFF60A5FA) : AppTheme.info;
