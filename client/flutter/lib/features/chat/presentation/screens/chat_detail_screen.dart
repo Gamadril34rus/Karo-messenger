@@ -21,6 +21,7 @@ import '../../../../core/services/offline_sync_service.dart';
 import '../../../../core/services/file_upload_service.dart';
 import '../../../../shared/widgets/charo_widgets.dart';
 import '../bloc/chat_detail/chat_bloc.dart';
+import '../widgets/emoji_sticker_sheet.dart';
 import '../../../../shared/widgets/message_bubble.dart';
 import '../../data/message_item.dart';
 
@@ -586,35 +587,19 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
   }
 
   void _showEmojiSheet() {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SizedBox(
-        height: 280,
-        child: GridView.builder(
-          padding: const EdgeInsets.all(8),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 8, mainAxisSpacing: 4, crossAxisSpacing: 4),
-          itemCount: 64,
-          itemBuilder: (context, index) {
-            const emojis = ['😀','😂','😍','🥰','😎','🤔','😢','😡','👍','👎','❤️','🔥','🎉','✨','💯','🙏',
-              '🤣','😘','😊','🥺','😤','🤗','😏','🤭','👋','✌️','🤞','💪','🫶','👀','💀','🤡',
-              '🤜💥','😭','🥳','😈','👻','🎃','💀','☠️','🤖','👽','💩','🐱','🐶','🦊','🐼','🐨',
-              '🌈','⭐','🌙','☀️','🌊','🎵','🎶','🎸','🎮','⚽','🏀','🎯','🏆','🥇','🎖️','🏅'];
-            if (index >= emojis.length) return const SizedBox.shrink();
-            return GestureDetector(
-              onTap: () {
-                _messageController.text += emojis[index];
-                Navigator.pop(ctx);
-                _inputFocusNode.requestFocus();
-              },
-              child: Center(child: Text(emojis[index], style: const TextStyle(fontSize: 24))),
-            );
-          },
-        ),
-      ),
+    // Панель «Эмодзи / Стикеры»: эмодзи вставляются в поле ввода,
+    // стикер отправляется сразу как отдельное сообщение
+    EmojiStickerSheet.show(
+      context,
+      onEmojiSelected: (emoji) {
+        _messageController.text += emoji;
+      },
+      onStickerSelected: (stickerPath) {
+        context.read<ChatDetailBloc>().add(ChatDetailStickerSent(
+              chatId: widget.chatId,
+              stickerPath: stickerPath,
+            ));
+      },
     );
   }
 

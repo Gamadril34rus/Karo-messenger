@@ -131,6 +131,16 @@ final class ChatDetailGifSent extends ChatDetailEvent {
   List<Object?> get props => [chatId];
 }
 
+/// Отправка стикера из встроенного набора.
+/// [stickerPath] — путь к ассету, например assets/stickers/charo_cats/cat.png
+final class ChatDetailStickerSent extends ChatDetailEvent {
+  final String chatId;
+  final String stickerPath;
+  ChatDetailStickerSent({required this.chatId, required this.stickerPath});
+  @override
+  List<Object?> get props => [chatId, stickerPath];
+}
+
 final class ChatDetailCallInitiated extends ChatDetailEvent {
   final String chatId;
   final bool isVideo;
@@ -296,6 +306,7 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
     on<ChatDetailContactSent>(_onContactSent);
     on<ChatDetailPollCreated>(_onPollCreated);
     on<ChatDetailGifSent>(_onGifSent);
+    on<ChatDetailStickerSent>(_onStickerSent);
     on<ChatDetailCallInitiated>(_onCallInitiated);
     on<ChatDetailMuteToggled>(_onMuteToggled);
     on<ChatDetailDisappearingSet>(_onDisappearingSet);
@@ -452,6 +463,28 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
 
   void _onGifSent(ChatDetailGifSent event, Emitter<ChatDetailState> emit) {
     _repository.sendMessage(event.chatId, 'gif', {'action': 'search_gif'});
+  }
+
+  void _onStickerSent(ChatDetailStickerSent event, Emitter<ChatDetailState> emit) {
+    // Стикер уходит как сообщение типа sticker; путь к ассету — в mediaUrl
+    _repository.sendMessage(event.chatId, 'sticker', {
+      'mediaUrl': event.stickerPath,
+    });
+
+    // Оптимистичное обновление — как у обычного сообщения
+    final current = state;
+    if (current is! ChatDetailLoaded) return;
+    final optimistic = MessageItem(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      chatId: event.chatId,
+      senderId: 'me',
+      isMe: true,
+      type: 'sticker',
+      mediaUrl: event.stickerPath,
+      status: MessageStatus.sending,
+      sentAt: DateTime.now(),
+    );
+    emit(current.copyWith(messages: [...current.messages, optimistic]));
   }
 
   void _onCallInitiated(ChatDetailCallInitiated event, Emitter<ChatDetailState> emit) {

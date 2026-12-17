@@ -638,6 +638,9 @@ class _MediaView extends StatelessWidget {
 
   static bool _isLocal(String u) => u.startsWith('/') && !u.startsWith('//');
 
+  /// Встроенные стикеры приходят как assets/stickers/...
+  static bool _isAsset(String u) => u.startsWith('assets/');
+
   const _MediaView({
     required this.url,
     required this.fit,
@@ -667,6 +670,16 @@ class _MediaView extends StatelessWidget {
   Widget build(BuildContext context) {
     if (url.isEmpty || !_isWellFormed(url)) return fallback;
 
+    if (_isAsset(url)) {
+      // Встроенные стикеры и графика — из бандла приложения
+      return Image.asset(
+        url,
+        fit: fit,
+        width: width,
+        height: height,
+        errorBuilder: (_, __, ___) => fallback,
+      );
+    }
     if (_isLocal(url)) {
       return Image.file(
         File(url),
@@ -686,7 +699,7 @@ class _MediaView extends StatelessWidget {
   }
 
   bool _isWellFormed(String u) =>
-      _isLocal(u) || u.startsWith('http://') || u.startsWith('https://');
+      _isLocal(u) || _isAsset(u) || u.startsWith('http://') || u.startsWith('https://');
 }
 
 // ─── Модели ───────────────────────────────────────────────────────
