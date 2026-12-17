@@ -426,42 +426,45 @@ class AppCharoApp extends StatelessWidget {
         BlocProvider(create: (_) => sl<AuthBloc>()..add(AuthCheckRequested())),
         BlocProvider(create: (_) => sl<SettingsBloc>()..add(SettingsLoadRequested())),
       ],
-      child: BlocBuilder<SettingsBloc, SettingsState>(
-        builder: (context, settingsState) {
-          return MaterialApp.router(
-            title: 'ЧАРО',
-            debugShowCheckedModeBanner: false,
+        child: BlocBuilder<SettingsBloc, SettingsState>(
+          builder: (context, settingsState) {
+            // Акцент применяется ко всем темам; AMOLED — полностью чёрная
+            final accent = AppTheme.accentFromKey(settingsState.themeAccent);
+            final isAmoled = settingsState.themeMode == 'amoled';
+            return MaterialApp.router(
+              title: 'ЧАРО',
+              debugShowCheckedModeBanner: false,
 
-            // Тема
-            theme: AppTheme.light(),
-            darkTheme: AppTheme.dark(),
-            themeMode: _resolveThemeMode(settingsState.themeMode),
+              // Тема
+              theme: isAmoled ? AppTheme.amoled(accent) : AppTheme.light(accent),
+              darkTheme: isAmoled ? AppTheme.amoled(accent) : AppTheme.dark(accent),
+              themeMode: _resolveThemeMode(settingsState.themeMode),
 
-            // Локализация
-            locale: _resolveLocale(settingsState.language),
-            supportedLocales: AppConstants.supportedLocales,
-            localizationsDelegates: [
-              ...AppConstants.localizationDelegates,
-              CharoLocalizations.delegate,
-            ],
+              // Локализация
+              locale: _resolveLocale(settingsState.language),
+              supportedLocales: AppConstants.supportedLocales,
+              localizationsDelegates: [
+                ...AppConstants.localizationDelegates,
+                CharoLocalizations.delegate,
+              ],
 
-            // Навигация
-            routerConfig: AppRouter.router,
+              // Навигация
+              routerConfig: AppRouter.router,
 
-            // Производительность
-            builder: (context, child) {
-              return MediaQuery(
-                data: MediaQuery.of(context).copyWith(
-                  textScaler: TextScaler.linear(
-                    settingsState.textScale,
+              // Производительность
+              builder: (context, child) {
+                return MediaQuery(
+                  data: MediaQuery.of(context).copyWith(
+                    textScaler: TextScaler.linear(
+                      settingsState.textScale,
+                    ),
                   ),
-                ),
-                child: child ?? const SizedBox.shrink(),
-              );
-            },
-          );
-        },
-      ),
+                  child: child ?? const SizedBox.shrink(),
+                );
+              },
+            );
+          },
+        ),
     );
   }
 
@@ -482,6 +485,10 @@ class AppCharoApp extends StatelessWidget {
   Locale _resolveLocale(String language) {
     if (language == 'system') {
       return WidgetsBinding.instance.platformDispatcher.locale;
+    }
+    // Язык мог быть удалён из поддерживаемых — fallback на русский
+    if (!AppConstants.supportedLanguages.containsKey(language)) {
+      return const Locale('ru');
     }
     return Locale(language);
   }

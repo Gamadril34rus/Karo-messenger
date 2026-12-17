@@ -149,10 +149,6 @@ class AppTheme {
     }
   }
 
-  /// Цвет для превью в выбирателе акцента (всегда light-вариант)
-  static Color accentPreviewColor(CharoAccent accent) =>
-      palettes[accent]!.primaryLight;
-
   // ─── Светлая тема ─────────────────────────────────────────
 
   static ThemeData light([CharoAccent accent = CharoAccent.blue]) {

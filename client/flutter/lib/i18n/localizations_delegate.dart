@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 /// CharoLocalizationsDelegate — динамическая загрузка JSON-файлов локализации.
 ///
 /// Загружает strings_<locale>.json из assets/i18n/ или lib/i18n/.
-/// Поддерживает 35+ языков России и основные мировые.
+/// Поддерживает 15 языков: русский регион и основные мировые.
 /// Falls back на русский если locale не найден.
 class CharoLocalizations {
   final Locale locale;

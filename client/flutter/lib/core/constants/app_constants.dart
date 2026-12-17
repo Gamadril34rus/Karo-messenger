@@ -89,40 +89,14 @@ class AppConstants {
     },
   };
 
-  // ─── Языки (все языки России + основные мировые) ──────────────
+  // ─── Языки (15: русский регион + основные мировые) ────────────
   static const Map<String, String> supportedLanguages = {
-    // Официальные языки России
+    // Русский мир
     'ru': 'Русский',
     'tt': 'Татарча',
-    'ba': 'Башҡортса',
-    'ce': 'Нохчийн',
-    'cv': 'Чӑвашла',
-    'hy': 'Հայերեն',
-    'sah': 'Саха тыла',
-    'bxr': 'Буряад',
-    'os': 'Ирон',
-    'mhr': 'Марий',
-    'udm': 'Удмурт',
-    'kom': 'Коми',
-    'kum': 'Къумукъ',
-    'av': 'Авар',
-    'lez': 'Лезги',
-    'tab': 'Табасаран',
-    'kbd': 'Адыгэбзэ',
-    'ady': 'Адыгабзэ',
-    'krc': 'Къарачай-Малкъар',
-    'myv': 'Эрзянь',
-    'mdf': 'Мокшень',
-    'tyv': 'Тыва дыл',
-    'alt': 'Алтай тил',
-    'hak': 'Хакас',
-    'eve': 'Эвэды',
-    'chm': 'Мари',
-    'koi': 'Перем коми',
-    'sr_Cyrl': 'Српски',
-    'kk': 'Қазақша',
-    'be': 'Беларуская',
     'uk': 'Українська',
+    'be': 'Беларуская',
+    'kk': 'Қазақша',
 
     // Мировые языки
     'en': 'English',
@@ -130,12 +104,11 @@ class AppConstants {
     'fr': 'Français',
     'es': 'Español',
     'pt': 'Português',
+    'it': 'Italiano',
+    'ar': 'العربية',
     'zh': '中文',
     'ja': '日本語',
     'ko': '한국어',
-    'ar': 'العربية',
-    'hi': 'हिन्दी',
-    'tr': 'Türkçe',
   };
 
   static List<Locale> supportedLocales = supportedLanguages.keys
@@ -149,26 +122,18 @@ class AppConstants {
   ];
 
   // ─── Темы ─────────────────────────────────────────────────────
-  static const List<Map<String, String>> themeOptions = [
-    {'key': 'system', 'label': 'Системная'},
-    {'key': 'light', 'label': 'Светлая'},
-    {'key': 'dark', 'label': 'Тёмная'},
-    {'key': 'amoled', 'label': 'AMOLED'},
+  /// Готовые темы оформления (в духе Telegram): каждая тема —
+  /// зафиксированная пара «режим + акцент». 7 тем вместо
+  /// произвольной комбинации режима и акцента.
+  static const List<Map<String, String>> themePresets = [
+    {'key': 'charo',       'label': 'ЧАРО',        'mode': 'light',  'accent': 'blue'},
+    {'key': 'charo_dark',  'label': 'ЧАРО Тёмная', 'mode': 'dark',   'accent': 'blue'},
+    {'key': 'amoled',      'label': 'AMOLED',     'mode': 'amoled', 'accent': 'blue'},
+    {'key': 'tesla',       'label': 'Tesla',       'mode': 'dark',   'accent': 'tesla'},
+    {'key': 'graphite',    'label': 'Графит',     'mode': 'light',  'accent': 'graphite'},
+    {'key': 'emerald',     'label': 'Изумруд',     'mode': 'light',  'accent': 'green'},
+    {'key': 'lagoon',      'label': 'Лагуна',     'mode': 'dark',   'accent': 'cyan'},
   ];
-
-  // Акценты оформления: ключ → отображаемое имя
-  // (цвета — в AppTheme.palettes, превью — AppTheme.accentPreviewColor)
-  static const Map<String, String> accentOptions = {
-    'blue': 'ЧАРО',
-    'tesla': 'Tesla',
-    'graphite': 'Графит',
-    'violet': 'Фиолет',
-    'green': 'Изумруд',
-    'orange': 'Закат',
-    'red': 'Красный',
-    'pink': 'Розовый',
-    'cyan': 'Лагуна',
-  };
 
   // ─── Размер текста ──────────────────────────────────────────
   static const double textScaleMin = 0.8;
