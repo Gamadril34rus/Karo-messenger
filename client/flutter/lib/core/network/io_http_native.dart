@@ -6,6 +6,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:dio/io.dart';
 
 import '../utils/logger.dart';
 import 'proxy_config.dart';
@@ -117,11 +118,8 @@ class _Socks5Bridge {
     try {
       // 1. Читаем HTTP CONNECT-запрос
       final reader = _SocketReader(client);
-      final header = await reader.readUntil('
-
-');
-      final firstLine = utf8.decode(header.split('
-').first);
+      final header = await reader.readUntil('\r\n\r\n');
+      final firstLine = utf8.decode(header).split('\r\n').first;
       final parts = firstLine.split(' ');
       if (parts.length < 2 || parts[0].toUpperCase() != 'CONNECT') {
         client.add(utf8.encode('HTTP/1.1 405 Method Not Allowed\r\n\r\n'));

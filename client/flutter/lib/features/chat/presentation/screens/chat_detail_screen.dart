@@ -743,7 +743,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Текст сообщения'),
-        content: SelectableText(result.text),
+        content: SelectableText(result!.text),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
@@ -752,7 +752,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
           FilledButton(
             onPressed: () {
               Navigator.pop(ctx);
-              TtsService.instance.speak(result.text);
+              TtsService.instance.speak(result!.text);
             },
             child: const Text('Озвучить'),
           ),

@@ -311,7 +311,7 @@ class StickerImportService {
       if (manifestPath != null) {
         final manifestFile = File(manifestPath);
         if (await manifestFile.exists()) {
-          manifest = jsonDecode(await manifestFile.readAsString());
+          manifest = jsonDecode(await manifestFile.readAsString()) as Map<String, dynamic>;
         }
       }
 
@@ -479,7 +479,7 @@ class StickerImportService {
       if (manifestPath != null) {
         final manifestFile = File(manifestPath);
         if (await manifestFile.exists()) {
-          manifest = jsonDecode(await manifestFile.readAsString());
+          manifest = jsonDecode(await manifestFile.readAsString()) as Map<String, dynamic>;
         }
       }
 

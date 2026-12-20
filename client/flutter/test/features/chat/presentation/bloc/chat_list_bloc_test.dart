@@ -1,30 +1,31 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:charo_messenger/core/network/api_client.dart';
+import 'package:charo_messenger/core/domain/charo_repository.dart';
 import 'package:charo_messenger/core/network/ws_client.dart';
 import 'package:charo_messenger/core/storage/local_db.dart';
 import 'package:charo_messenger/features/chat/presentation/bloc/chat_list/chat_bloc.dart';
 import 'package:charo_messenger/features/chat/data/chat_item.dart';
 
-class MockApiClient extends Mock implements ApiClient {}
+class MockCharoRepository extends Mock implements CharoRepository {}
 class MockWsClient extends Mock implements WsClient {}
 class MockAppDatabase extends Mock implements AppDatabase {}
 
 void main() {
   group('ChatListBloc', () {
-    late MockApiClient mockApiClient;
+    late MockCharoRepository mockRepository;
     late MockWsClient mockWsClient;
     late MockAppDatabase mockLocalDb;
 
     setUp(() {
-      mockApiClient = MockApiClient();
+      mockRepository = MockCharoRepository();
       mockWsClient = MockWsClient();
       mockLocalDb = MockAppDatabase();
+      when(() => mockWsClient.messages).thenAnswer((_) => Stream<WsEvent>.empty());
     });
 
     test('initial state is ChatListInitial', () {
       final bloc = ChatListBloc(
-        apiClient: mockApiClient,
+        repository: mockRepository,
         wsClient: mockWsClient,
         localDb: mockLocalDb,
       );

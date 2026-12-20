@@ -31,6 +31,34 @@ class E2EEKeyManager {
     return Uint8List.fromList(plaintext.codeUnits);
   }
 
+  /// Подписать сообщение (stub — данные возвращаются как «подпись»).
+  String signMessage(String data) {
+    return data;
+  }
+
+  /// Проверить подпись сообщения (stub — всегда true).
+  Future<bool> verifyMessageSignature(String remoteUserId, String data) async {
+    logger.w('E2EE: verifyMessageSignature is stub — returning true');
+    return true;
+  }
+
+  /// Расшифровать данные (stub — пробуем JSON, иначе отдаём как есть).
+  Future<dynamic> decryptData(String remoteUserId, String ciphertext) async {
+    logger.w('E2EE: decryptData is stub — returning data as is');
+    try {
+      return jsonDecode(ciphertext);
+    } catch (_) {
+      return ciphertext;
+    }
+  }
+
+  /// Зашифровать payload для DataChannel (stub — JSON без шифрования).
+  Future<String> encryptForDataChannel(
+      String remoteUserId, Map<String, dynamic> payload) async {
+    logger.w('E2EE: encryptForDataChannel is stub — returning JSON');
+    return jsonEncode(payload);
+  }
+
   Future<String> decryptMessage(String remoteUserId, Uint8List ciphertext) async {
     logger.w('E2EE: Decryption is stub — returning ciphertext as string');
     return String.fromCharCodes(ciphertext);

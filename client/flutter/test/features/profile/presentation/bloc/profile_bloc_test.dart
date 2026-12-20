@@ -1,30 +1,25 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:charo_messenger/core/network/api_client.dart';
-import 'package:charo_messenger/core/storage/secure_storage.dart';
+import 'package:charo_messenger/core/domain/charo_repository.dart';
 import 'package:charo_messenger/core/network/ws_client.dart';
 import 'package:charo_messenger/features/profile/presentation/bloc/profile_bloc.dart';
 
-class MockApiClient extends Mock implements ApiClient {}
-class MockSecureStorage extends Mock implements SecureStorageHelper {}
+class MockCharoRepository extends Mock implements CharoRepository {}
 class MockWsClient extends Mock implements WsClient {}
 
 void main() {
   group('ProfileBloc', () {
-    late MockApiClient mockApiClient;
-    late MockSecureStorage mockSecureStorage;
+    late MockCharoRepository mockRepository;
     late MockWsClient mockWsClient;
 
     setUp(() {
-      mockApiClient = MockApiClient();
-      mockSecureStorage = MockSecureStorage();
+      mockRepository = MockCharoRepository();
       mockWsClient = MockWsClient();
     });
 
     test('initial state is ProfileInitial', () {
       final bloc = ProfileBloc(
-        apiClient: mockApiClient,
-        secureStorage: mockSecureStorage,
+        repository: mockRepository,
         wsClient: mockWsClient,
       );
       expect(bloc.state, equals(ProfileInitial()));

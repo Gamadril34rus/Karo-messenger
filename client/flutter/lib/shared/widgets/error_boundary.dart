@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/errors/app_error.dart';
@@ -160,7 +161,7 @@ class ErrorBoundaryHandler extends StatefulWidget {
 }
 
 class _ErrorBoundaryHandlerState extends State<ErrorBoundaryHandler> {
-  FlutterErrorHandler? _previousErrorHandler;
+  FlutterExceptionHandler? _previousErrorHandler;
 
   @override
   void initState() {
@@ -201,8 +202,8 @@ class _ErrorBoundaryHandlerState extends State<ErrorBoundaryHandler> {
 /// ```
 class GlobalErrorHandler {
   static bool _initialized = false;
-  static FlutterErrorHandler? _originalFlutterErrorHandler;
-  static PlatformErrorCallback? _originalPlatformErrorHandler;
+  static FlutterExceptionHandler? _originalFlutterErrorHandler;
+  static ErrorCallback? _originalPlatformErrorHandler;
 
   static void initialize() {
     if (_initialized) return;

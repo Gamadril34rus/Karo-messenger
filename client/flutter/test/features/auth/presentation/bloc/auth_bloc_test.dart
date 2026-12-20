@@ -3,6 +3,12 @@ import 'package:charo_messenger/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:charo_messenger/core/domain/charo_repository.dart';
 import 'package:charo_messenger/core/storage/secure_storage.dart';
 import 'package:charo_messenger/core/network/ws_client.dart';
+import 'package:charo_messenger/features/chat/data/chat_item.dart';
+import 'package:charo_messenger/features/chat/data/message_item.dart';
+import 'package:charo_messenger/features/contacts/data/contact_item.dart';
+import 'package:charo_messenger/features/calls/data/call_item.dart';
+import 'package:charo_messenger/features/stories/data/story_item.dart';
+import 'package:charo_messenger/features/nearby/data/nearby_user.dart';
 
 /// Mock CharoRepository for testing
 class _MockRepository implements CharoRepository {
@@ -105,8 +111,8 @@ class _MockRepository implements CharoRepository {
   @override Future<void> archiveChat(String chatId, bool archived) async {}
   @override Future<void> deleteChat(String chatId) async {}
   @override Future<List<MessageItem>> getMessages(String chatId, {int limit = 50, String? afterId}) async => [];
-  @override Future<MessageItem> sendMessage(String chatId, String type, dynamic content) async => MessageItem(id: 'm1', chatId: chatId, senderId: '', type: 'text', content: '', createdAt: DateTime.now());
-  @override Future<MessageItem> editMessage(String messageId, dynamic content) async => MessageItem(id: messageId, chatId: '', senderId: '', type: 'text', content: '', createdAt: DateTime.now());
+  @override Future<MessageItem> sendMessage(String chatId, String type, dynamic content) async => MessageItem(id: 'm1', chatId: chatId, senderId: '', isMe: true, type: 'text', text: '', sentAt: DateTime.now());
+  @override Future<MessageItem> editMessage(String messageId, dynamic content) async => MessageItem(id: messageId, chatId: '', senderId: '', isMe: true, type: 'text', text: '', sentAt: DateTime.now());
   @override Future<void> deleteMessage(String messageId) async {}
   @override Future<void> reactToMessage(String messageId, String emoji) async {}
   @override Future<List<ContactItem>> getContacts() async => [];
@@ -152,6 +158,7 @@ class _MockRepository implements CharoRepository {
   @override Future<List<SessionResult>> getSessions() async => [];
   @override Future<void> deleteSession(String sessionId) async {}
   @override Future<void> deleteAllSessions() async {}
+  @override Future<String?> getChatPeerId(String chatId) async => null;
 }
 
 class _MockSecureStorage extends SecureStorageHelper {
@@ -194,7 +201,7 @@ class _MockSecureStorage extends SecureStorageHelper {
 class _MockWsClient extends WsClient {
   bool _connected = false;
 
-  _MockWsClient() : super(baseUrl: 'ws://test');
+  _MockWsClient() : super(_MockSecureStorage());
 
   @override
   Future<void> connect() async => _connected = true;
@@ -206,6 +213,8 @@ class _MockWsClient extends WsClient {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('AuthBloc', () {
     late AuthBloc authBloc;
     late _MockRepository mockRepository;
@@ -298,7 +307,7 @@ void main() {
       authBloc.add(AuthLogoutRequested());
       await expectLater(
         authBloc.stream,
-        [isA<AuthUnauthenticated>()],
+        emitsInOrder([isA<AuthUnauthenticated>()]),
       );
       expect(mockRepository.logoutCalled, isTrue);
     });
@@ -307,7 +316,7 @@ void main() {
       authBloc.add(AuthDeleteAccountRequested(confirmation: 'WRONG'));
       await expectLater(
         authBloc.stream,
-        [isA<AuthError>()],
+        emitsInOrder([isA<AuthError>()]),
       );
     });
 

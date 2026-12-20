@@ -17,6 +17,15 @@ import 'ratchet_tree.dart';
 /// - Efficient group encryption (tree-based, O(log N))
 /// - Add/Remove/Update operations через proposals + commits
 /// - GroupContext с epoch tracking для replay protection
+/// Ошибка MLS-операции: неверный welcome, replay-атака, подпись, отправка.
+class CharoMlsException implements Exception {
+  final String message;
+  CharoMlsException(this.message);
+
+  @override
+  String toString() => 'CharoMlsException: $message';
+}
+
 class MlsManager {
   static final MlsManager instance = MlsManager._internal();
   MlsManager._internal();

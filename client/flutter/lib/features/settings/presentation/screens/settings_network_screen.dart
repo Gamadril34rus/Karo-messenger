@@ -24,6 +24,8 @@ class SettingsNetworkScreen extends StatefulWidget {
 }
 
 class _SettingsNetworkScreenState extends State<SettingsNetworkScreen> {
+  final sl = GetIt.instance;
+
   bool _initialized = false;
   bool _proxyEnabled = false;
   String _proxyType = 'socks5'; // socks5 | http
@@ -73,7 +75,7 @@ class _SettingsNetworkScreenState extends State<SettingsNetworkScreen> {
       _dohEnabled = ProxySettings.instance.doh.enabled;
       _dohProvider = ProxySettings.instance.doh.provider;
 
-      _wifiOnlyAutoDownload = prefs.getBool('net_wifi_only_autodownload') ?? true;
+      _wifiOnlyAutoDownload = prefs.getBool('net_wifi_only_auto_dl') ?? true;
       _initialized = true;
     });
   }
@@ -201,7 +203,7 @@ class _SettingsNetworkScreenState extends State<SettingsNetworkScreen> {
 
   Future<void> _setWifiOnly(bool value) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('net_wifi_only_autodownload', value);
+    await prefs.setBool('net_wifi_only_auto_dl', value);
     if (mounted) setState(() => _wifiOnlyAutoDownload = value);
   }
 
@@ -222,8 +224,8 @@ class _SettingsNetworkScreenState extends State<SettingsNetworkScreen> {
                       icon: Icons.swap_horiz_outlined,
                       iconColor: context.colors.primary,
                       title: 'Прокси',
-                      subtitle: 'Туннелирование трафика через ваш сервер —
-                          работает при блокировках',
+                      subtitle:
+                          'Туннелирование трафика через ваш сервер — работает при блокировках',
                       value: _proxyEnabled,
                       onChanged: (v) {
                         setState(() => _proxyEnabled = v);
@@ -327,7 +329,7 @@ class _SettingsNetworkScreenState extends State<SettingsNetworkScreen> {
                         children: [
                           Icon(
                             _testResult!.ok ? Icons.check_circle : Icons.cancel,
-                            color: _testResult!.ok ? context.colors.success : context.colors.error,
+                            color: _testResult!.ok ? context.success : context.colors.error,
                             size: 20,
                           ),
                           const SizedBox(width: 8),
@@ -337,7 +339,7 @@ class _SettingsNetworkScreenState extends State<SettingsNetworkScreen> {
                                   ? 'Подключение работает · ${_testResult!.latencyMs} мс'
                                   : _testResult!.details,
                               style: context.typography.bodyMedium?.copyWith(
-                                color: _testResult!.ok ? context.colors.success : context.colors.error,
+                                color: _testResult!.ok ? context.success : context.colors.error,
                               ),
                             ),
                           ),
@@ -381,8 +383,8 @@ class _SettingsNetworkScreenState extends State<SettingsNetworkScreen> {
                       icon: Icons.warning_amber_rounded,
                       iconColor: const Color(0xFFE31937),
                       title: 'Режим ЧС',
-                      subtitle: 'Экономия батареи и трафика при беспилотной
-                          опасности и блэкаутах',
+                      subtitle:
+                          'Экономия батареи и трафика при беспилотной опасности и блэкаутах',
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute(
                           builder: (_) => const SettingsEmergencyScreen(),

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
+import '../../../../core/theme/app_theme.dart';
 import '../../../../shared/widgets/charo_widgets.dart';
 
 /// Панель «Эмодзи / Стикеры» над строкой ввода — в духе Telegram.

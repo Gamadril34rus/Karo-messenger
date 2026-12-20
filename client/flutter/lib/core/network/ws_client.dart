@@ -10,7 +10,8 @@ import '../utils/logger.dart';
 import 'api_client.dart';
 import 'long_poll_transport.dart';
 
-/// Тип активного транспорта доставки событий	enum WsTransport {
+/// Тип активного транспорта доставки событий
+enum WsTransport {
   /// Нативный WebSocket (основной транспорт)
   websocket,
 
