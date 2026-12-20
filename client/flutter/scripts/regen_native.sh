@@ -55,6 +55,16 @@ flutter create . --platforms=android,ios,macos,windows,linux \
   --org com.charo --project-name charo_messenger
 flutter pub get
 
+# Linux: tray_manager использует устаревший app_indicator — гасим -Werror
+if [ -f linux/runner/CMakeLists.txt ]; then
+  cat >> linux/runner/CMakeLists.txt <<'CMAKE'
+
+# Charo: tray_manager ссылается на deprecated app_indicator — не трактуем как ошибку
+target_compile_options(${BINARY_NAME} PRIVATE -Wno-error=deprecated-declarations)
+CMAKE
+  echo 'patched linux/runner/CMakeLists.txt (-Wno-error=deprecated-declarations)'
+fi
+
 echo "==> Regenerating drift code (local_db.g.dart) for the resolved drift version"
 dart run build_runner build --delete-conflicting-outputs
 
