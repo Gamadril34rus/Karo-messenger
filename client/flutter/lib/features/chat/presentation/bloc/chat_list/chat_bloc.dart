@@ -147,7 +147,7 @@ class ChatListBloc extends Bloc<ChatListEvent, ChatListState> {
       }
 
       // Автономный режим: локальная база — единственный источник
-      if (AutonomousService.active) {
+      if (await AutonomousService.isActive()) {
         emit(ChatListLoaded(
           chats: localChats.map(_localChatToItem).toList(),
           showArchived: event.includeArchived,

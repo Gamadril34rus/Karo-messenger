@@ -1,5 +1,6 @@
 // © 2024-2026 Бутаев Алексей Юрьевич. All rights reserved. PROPRIETARY AND CONFIDENTIAL.
 import 'package:drift/drift.dart' show Value;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../storage/local_db.dart' as db;
 import '../storage/secure_storage.dart';
@@ -26,6 +27,30 @@ class AutonomousService {
   /// AuthCheckRequested, если в secure storage найден маркерный токен.
   static bool active = false;
 
+  /// Надёжная проверка: static-флаг ИЛИ маркер в SharedPreferences.
+  /// Читает обычный localStorage (без WebCrypto) — работает даже если
+  /// восстановление сессии через secure storage не удалось.
+  static Future<bool> isActive() async {
+    if (active) return true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool('autonomous_mode') ?? false) {
+        active = true;
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  /// Сбросить флаги автономного режима (при выходе).
+  static Future<void> deactivate() async {
+    active = false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('autonomous_mode');
+    } catch (_) {}
+  }
+
   /// Войти в автономный режим: локальная сессия + демо-данные (idempotent).
   static Future<void> enter(
     SecureStorageHelper storage,
@@ -34,6 +59,10 @@ class AutonomousService {
     await storage.setAccessToken(localToken);
     await storage.setUserId(localUserId);
     active = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('autonomous_mode', true);
+    } catch (_) {}
     await seedDemoData(localDb);
   }
 

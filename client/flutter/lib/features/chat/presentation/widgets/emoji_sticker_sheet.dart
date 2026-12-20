@@ -1,8 +1,6 @@
 // © 2024-2026 Бутаев Алексей Юрьевич. All rights reserved. PROPRIETARY AND CONFIDENTIAL.
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show AssetManifest, rootBundle;
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../shared/widgets/charo_widgets.dart';
@@ -90,14 +88,15 @@ class _EmojiStickerSheetState extends State<EmojiStickerSheet>
     super.dispose();
   }
 
-  /// Список стикеров берём из манифеста бандла — без хардкода имён файлов
+  /// Список стикеров берём из манифеста бандла — без хардкода имён файлов.
+  /// Официальный API AssetManifest: читает AssetManifest.bin на нативных
+  /// платформах и json+base64-обёртку на вебе (старый AssetManifest.json
+  /// во Flutter 3.44 больше не генерируется).
   Future<void> _loadStickerPacks() async {
     try {
-      final manifestJson =
-          await rootBundle.loadString('AssetManifest.json');
-      final assets = (jsonDecode(manifestJson) as Map<String, dynamic>).keys;
+      final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
       final byPack = <String, List<String>>{};
-      for (final asset in assets) {
+      for (final asset in manifest.listAssets()) {
         if (!asset.startsWith('assets/stickers/')) continue;
         final parts = asset.split('/');
         if (parts.length < 3) continue; // сам каталог — не файл
@@ -111,7 +110,10 @@ class _EmojiStickerSheetState extends State<EmojiStickerSheet>
               ))
           .toList()
         ..sort((a, b) => _packName(a.dir).compareTo(_packName(b.dir)));
-      if (mounted) setState(() => _packs = packs);
+      if (mounted) {
+        setState(() => _packError = packs.isEmpty ? 'Стикеры недоступны' : null);
+        setState(() => _packs = packs);
+      }
     } catch (e) {
       if (mounted) setState(() => _packError = 'Стикеры недоступны');
     }

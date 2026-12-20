@@ -46,6 +46,9 @@ class _LoginScreenState extends State<LoginScreen>
             'method': state.method,
           });
         }
+        if (state is AuthAuthenticated) {
+          context.go('/chats');
+        }
         if (state is AuthError) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(

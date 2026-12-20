@@ -152,13 +152,16 @@ jobs:
           body: |
             ## ЧАРО ${{ github.ref_name }}
 
-            ### Установка
+            ### Установка — сервер не нужен
             - **Android**: скачайте `charo-${{ github.ref_name }}-android.apk` ниже
             - **Windows**: скачайте `charo-windows-x64.zip`, распакуйте, запустите `charo_messenger.exe`
             - **Linux**: скачайте `charo-linux-x64.tar.gz`, распакуйте, запустите `bundle/charo_messenger`
             - **Web**: https://gamadril34rus.github.io/Karo-messenger/
             - **iOS / macOS**: сборка из исходников (Xcode) — см. README
-            - **Сервер**: `docker pull ghcr.io/gamadril34rus/karo-messenger-server:${{ github.ref_name }}`
+
+            При первом запуске выберите **«Автономный режим — без сервера»**:
+            приложение полностью работает офлайн (чаты, стикеры, темы, озвучка),
+            все данные — в локальной базе SQLite.
           draft: false
           prerelease: false
           files: assets/*

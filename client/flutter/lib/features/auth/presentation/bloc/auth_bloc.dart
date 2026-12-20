@@ -1,6 +1,7 @@
 // © 2024-2026 Бутаев Алексей Юрьевич. All rights reserved. PROPRIETARY AND CONFIDENTIAL.
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:get_it/get_it.dart';
 
 import '../../../../core/domain/charo_repository.dart';
 import '../../../../core/e2ee/e2ee_manager.dart';
@@ -422,7 +423,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     AuthLogoutRequested event,
     Emitter<AuthState> emit,
   ) async {
-    AutonomousService.active = false;
+    await AutonomousService.deactivate();
     try {
       await _repository.logout();
     } catch (_) {}
@@ -440,7 +441,11 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   ) async {
     emit(AuthLoading());
     try {
-      await AutonomousService.enter(_secureStorage, db.AppDatabase());
+      // Общий синглтон БД из DI — тот же инстанс, что у блоков экранов
+      await AutonomousService.enter(
+        _secureStorage,
+        GetIt.instance<db.AppDatabase>(),
+      );
       emit(AuthAuthenticated(
         userId: AutonomousService.localUserId,
         username: 'me',

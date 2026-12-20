@@ -1,207 +1,81 @@
 <div align="center">
 
-# ЧАРО
+# ЧАРО — мессенджер
 
-### Мессенджер нового поколения. Быстрый. Приватный. Мощный.
+**Быстрый. Приватный. Мощный. Работает даже без сервера.**
 
-[![CI/CD](https://github.com/Gamadril34rus/Karo-messenger/actions/workflows/main.yml/badge.svg)](https://github.com/Gamadril34rus/Karo-messenger/actions)
-[![License: Proprietary](https://img.shields.io/badge/License-Proprietary-red.svg)](./LICENSE)
-[![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20iOS%20%7C%20Web%20%7C%20Windows%20%7C%20Linux%20%7C%20macOS-blue.svg)]()
-[![Server](https://img.shields.io/badge/Server-Fastify-black.svg)](https://fastify.dev)
-[![Architecture](https://img.shields.io/badge/Architecture-Clean%20%2B%20BLoC-purple.svg)]()
+[![CI/CD](https://github.com/Gamadril34rus/Karo-messenger/actions/workflows/main.yml/badge.svg)](https://github.com/Gamadril34rus/Karo-messenger/actions/workflows/main.yml)
+[![Release](https://img.shields.io/github/v/release/Gamadril34rus/Karo-messenger?color=blue)](https://github.com/Gamadril34rus/Karo-messenger/releases)
+[![Platforms](https://img.shields.io/badge/platforms-Android%20%7C%20Windows%20%7C%20Linux%20%7C%20Web%20%7C%20iOS%20%7C%20macOS-green)](#установка)
+
+Flutter-мессенджер в духе Telegram: P2P-передача файлов напрямую между устройствами, WebRTC-звонки, 7 тем, 15 языков, встроенные стикеры и озвучка сообщений. **Сервер не обязателен** — есть полностью автономный режим.
 
 </div>
 
----
+## Установка
 
-## ⬇️ Скачать
+Скачайте готовый сборщик со страницы [Releases](https://github.com/Gamadril34rus/Karo-messenger/releases/latest):
 
-| Платформа | Ссылка | Версия |
-|-----------|--------|--------|
-| 🤖 Android APK | [Скачать .apk](https://github.com/Gamadril34rus/Karo-messenger/releases/latest) | 1.1.0 |
-| 🪟 Windows | [Скачать .zip](https://github.com/Gamadril34rus/Karo-messenger/releases/latest) | 1.1.0 |
-| 🐧 Linux | [Скачать .tar.gz](https://github.com/Gamadril34rus/Karo-messenger/releases/latest) | 1.1.0 |
-| 🌐 Web | [Открыть в браузере](https://gamadril34rus.github.io/Karo-messenger/) | 1.1.0 |
-| 🍎 iOS | Сборка из исходников (Xcode) | 1.1.0 |
-| 🍏 macOS | [Артефакты CI](https://github.com/Gamadril34rus/Karo-messenger/actions/workflows/main.yml) | 1.1.0 |
+| Платформа | Файл | Как запустить |
+|---|---|---|
+| 🤖 **Android** | `charo-v*-android.apk` | Скачайте и откройте (разрешите установку из неизвестных источников) |
+| 🪟 **Windows** | `charo-windows-x64.zip` | Распакуйте, запустите `charo_messenger.exe` |
+| 🐧 **Linux** | `charo-linux-x64.tar.gz` | Распакуйте, запустите `bundle/charo_messenger` |
+| 🌐 **Web** | [Открыть онлайн](https://gamadril34rus.github.io/Karo-messenger/) | Без установки — работает в браузере |
+| 🍎 iOS / macOS | Из исходников | `flutter build ipa` / `flutter build macos` (нужен Xcode) |
 
-> 📦 Промежуточные сборки всех 6 платформ доступны в артефактах [GitHub Actions](https://github.com/Gamadril34rus/Karo-messenger/actions/workflows/main.yml), сервер — в виде Docker-образа `ghcr.io/gamadril34rus/karo-messenger-server` [на GHCR](https://github.com/Gamadril34rus/Karo-messenger/pkgs/container/karo-messenger-server).
+**Сервер разворачивать не нужно.** Откройте приложение, нажмите **«Автономный режим — без сервера»** на экране входа — и мессенджер полностью работает офлайн: чаты, сообщения, стикеры, темы, озвучка. Всё хранится в локальной базе SQLite на устройстве, а «ЧАРО Бот» отвечает без сети.
 
----
+> Для синхронизации между устройствами есть опциональный сервер (Node.js + Prisma, `server/`) — но это выбор, а не необходимость.
 
-## ✨ Возможности
+## Скриншоты
 
-- 🔒 **End-to-End шифрование** — Signal Protocol (Double Ratchet, Sealed Sender)
-- 📞 **Голосовые и видеозвонки** — WebRTC с E2EE
-- 🤖 **AI-ассистент** — Gemini 2.0 Flash: саммаризация чатов, генерация стикеров, перевод
-- 📍 **Рядом** — поиск людей поблизости (opt-in)
-- 📖 **Истории** — текст, фото, видео с настройкой видимости
-- 🎨 **Стикеры** — встроенные паки + импорт + AI-генерация
-- 🧊 **Исчезающие сообщения** — таймер от 5 сек до 7 дней
-- 👥 **Группы E2EE** — MLS (Messaging Layer Security)
-- 🔐 **Биометрия** — вход по отпечатку/лицу
-- 🌍 **8 языков** — RU, EN, DE, FR, ES, PT, ZH, JA
-- 📱 **6 платформ** — Android, iOS, Web, Windows, Linux, macOS
-- 🔄 **Оффлайн-first** — Drift SQLite + синхронизация при подключении
-- 🛡️ **ФЗ-152 / GDPR / CCPA** — полное правовое соответствие
+| Чаты | Диалог с ботом | Темы оформления | Стикеры |
+|:---:|:---:|:---:|:---:|
+| ![Чаты](docs/screenshots/02_chats.png) | ![Бот](docs/screenshots/04_bot_reply.png) | ![Темы](docs/screenshots/06_themes.png) | ![Стикеры](docs/screenshots/10_stickers.png) |
 
----
+<details>
+<summary>Ещё скриншоты</summary>
 
-## 🏗️ Архитектура
+| Экран входа | Чаты в AMOLED |
+|:---:|:---:|
+| ![Вход](docs/screenshots/01_login.png) | ![AMOLED](docs/screenshots/08_chats_amoled.png) |
 
-```
-┌─────────────────────────────────────────────┐
-│                  Flutter Client              │
-│  ┌─────────┐  ┌──────────┐  ┌────────────┐ │
-│  │  BLoC   │──│  Charo   │──│  CharoApi  │ │
-│  │ Layer   │  │Repository│  │ Repository │ │
-│  └─────────┘  └──────────┘  └────────────┘ │
-│       │                          │          │
-│  ┌─────────┐              ┌────────────┐   │
-│  │  Drift <──│  Local DB  │  WebSocket │   │
-│  │  SQLite │              │  Channel   │   │
-│  └─────────┘              └────────────┘   │
-└─────────────────────────────────────────────┘
-                         │
-                    HTTPS / WSS
-                         │
-┌─────────────────────────────────────────────┐
-│               Fastify Server                │
-│  ┌────────┐  ┌────────┐  ┌──────────────┐ │
-│  │ Prisma │──│PostgreSQL│  │    Redis    │ │
-│  │  ORM   │  │   16    │  │  7 (ioredis)│ │
-│  └────────┘  └────────┘  └──────────────┘ │
-│  ┌────────┐  ┌────────┐  ┌──────────────┐ │
-│  │ MinIO  │  │ Gemini │  │  WebSocket   │ │
-│  │  S3    │  │  AI    │  │  Handler     │ │
-│  └────────┘  └────────┘  └──────────────┘ │
-└─────────────────────────────────────────────┘
-```
+</details>
 
-**Принципы:** Clean Architecture, BLoC, Domain-Driven Design, Offline-First, Security-by-Design.
+## Возможности
 
----
+- **🔌 Автономный режим** — работа без сервера: локальная база, демо-чаты, локальный бот-собеседник
+- **📡 Антиблокировка** — long-polling fallback при блокировке WebSocket, ротация зеркальных доменов, DNS-over-HTTPS, SOCKS5/HTTP-прокси
+- **📁 P2P-файлы** — передача файлов напрямую между устройствами через WebRTC DataChannel (сервер — только fallback)
+- **📞 WebRTC-звонки** — голосовые и видеозвонки
+- **🎨 7 тем** — ЧАРО, ЧАРО Тёмная, AMOLED, Tesla, Графит, Изумруд, Лагуна + режим «Как в системе»
+- **🌍 15 языков** — русский регион (ru, tt, uk, be, kk) и основные мировые
+- **🐼 217 стикеров** — 15 встроенных наборов, перечисляются из манифеста ассетов
+- **🔊 TTS и транскрипция** — озвучка и распознавание голосовых сообщений
+- **🌙 Режим ЧС** — экономия батареи и трафика при блэкаутах
+- **💾 Оффлайн-очередь** — сообщения отправятся при восстановлении сети
 
-## 🚀 Быстрый старт
+## Сборка из исходников
 
-### Требования
-- Flutter 3.44.8+ (SDK ≥3.12.0 <4.0.0)
-- Node.js 20+
-- PostgreSQL 16+
-- Redis 7+
-
-### Клиент
 ```bash
 cd client/flutter
 flutter pub get
-# один раз: сгенерировать нативные проекты (android/ios/macos/windows/linux)
-./scripts/regen_native.sh
-flutter run
+./scripts/regen_native.sh   # регенерация нативных проектов + drift-кода
+flutter run                # или flutter build apk / windows / linux / web
 ```
 
-### Сервер
-```bash
-cd server
-npm ci
-npx prisma generate
-npx prisma migrate dev
-npm run dev
-```
+Сервер (опционально): `cd server && docker compose -f ../infra/docker/docker-compose.yml up -d`
 
-### Деплой на Render
-См. → [DEPLOY_GUIDE.md](./DEPLOY_GUIDE.md) — пошаговая инструкция.
-
----
-
-## 📁 Структура проекта
+## Структура
 
 ```
-Karo-messenger/
-├── client/flutter/          # Flutter-клиент (108 Dart-файлов)
-│   ├── lib/
-│   │   ├── core/            # Ядро: domain, network, storage, E2EE, theme
-│   │   ├── features/        # Фичи: auth, chat, calls, stories, contacts, ...
-│   │   ├── i18n/            # Локализация (8 языков)
-│   │   └── main.dart        # Точка входа
-│   └── test/                # Unit + Widget тесты
-├── server/                  # Fastify-сервер (20+ модулей)
-│   ├── src/
-│   │   ├── modules/         # Маршруты: auth, chats, messages, ai, ...
-│   │   ├── middleware/       # Auth, error handler
-│   │   ├── ws/              # WebSocket handler
-│   │   └── index.ts         # buildServer() + main()
-│   └── prisma/              # 30 моделей, миграции
-├── .github/workflows/       # CI/CD: test, build×6, deploy, lint
-├── LICENSE                  # Проприетарная (запрет модификации)
-├── PRIVACY_POLICY.md        # ФЗ-152 / GDPR / CCPA
-├── TERMS_OF_SERVICE.md      # Пользовательское соглашение
-└── DEPLOY_GUIDE.md          # Инструкция деплоя
+client/flutter   — приложение (Flutter, все платформы)
+server           — опциональный сервер синхронизации (Node.js, Fastify, Prisma)
+infra/           — docker-compose для сервера
+docs/screenshots — скриншоты
 ```
 
 ---
 
-## 📊 CI/CD
-
-[![CI/CD Pipeline](https://github.com/Gamadril34rus/Karo-messenger/actions/workflows/main.yml/badge.svg)](https://github.com/Gamadril34rus/Karo-messenger/actions/workflows/main.yml)
-
-| Job | Платформа | Статус |
-|-----|-----------|--------|
-| Tests & Coverage | Ubuntu + PG16 + Redis7 | ✅ server tests |
-| Build Android | Ubuntu + JDK17 | ✅ APK + AAB |
-| Build iOS | macOS | ✅ Runner.app |
-| Build Windows | Windows | ✅ EXE |
-| Build Linux | Ubuntu + GTK3 | ✅ Bundle |
-| Build macOS | macOS | ✅ .app |
-| Build & Deploy Web | Ubuntu → GitHub Pages | ✅ |
-| Build Docker | Ubuntu → GHCR | ✅ |
-| Legacy Check | Ubuntu | ✅ Zero remnants |
-
-> Нативные проекты платформ генерируются скриптом `client/flutter/scripts/regen_native.sh` (те же шаги выполняет CI). Релизы со сборками создаются автоматически по тегу `v*` — см. [release.yml](./.github/workflows/release.yml).
-
----
-
-## 🛡️ Правовое соответствие
-
-| Закон | Соответствие | Документ |
-|-------|-------------|----------|
-| ФЗ-152 | Данные РФ-граждан на серверах в РФ | [PRIVACY_POLICY.md](./PRIVACY_POLICY.md) |
-| GDPR | Right to erasure, portability, consent | [PRIVACY_POLICY.md](./PRIVACY_POLICY.md) |
-| CCPA | Opt-out, no data sale, deletion | [PRIVACY_POLICY.md](./PRIVACY_POLICY.md) |
-| COPPA | 13+ age gate | [PRIVACY_POLICY.md](./PRIVACY_POLICY.md) |
-| — | Пользовательское соглашение | [TERMS_OF_SERVICE.md](./TERMS_OF_SERVICE.md) |
-| — | Политика безопасности | [SECURITY.md](./SECURITY.md) |
-| — | Авторские права | [NOTICE.md](./NOTICE.md) |
-| — | Лицензия (запрет модификации) | [LICENSE](./LICENSE) |
-
----
-
-## 📜 Лицензия
-
-```
-Copyright © 2024-2026 Бутаев Алексей Юрьевич (Charo Team). All rights reserved.
-
-ЗАПРЕЩАЕТСЯ: модификация, распространение, декомпилирование,
-коммерческое использование без письменного разрешения.
-
-См. LICENSE для полного текста.
-```
-
----
-
-## 📞 Контакты
-
-| Роль | Email |
-|------|-------|
-| Команда | pizdec666@yandex.ru |
-| Поддержка | pizdec666@yandex.ru |
-| Безопасность | pizdec666@yandex.ru |
-| Конфиденциальность | pizdec666@yandex.ru |
-| Юридические вопросы | pizdec666@yandex.ru |
-
----
-
-<div align="center">
-
-**ЧАРО** — мессенджер, которому можно доверять.
-
-</div>
+© 2024–2026 Бутаев Алексей Юрьевич. Proprietary and Confidential. Все права защищены.

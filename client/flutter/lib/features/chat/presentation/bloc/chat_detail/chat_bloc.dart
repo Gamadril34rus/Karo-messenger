@@ -336,7 +336,7 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
       }
 
       // Автономный режим: локальная база — единственный источник
-      if (AutonomousService.active) {
+      if (await AutonomousService.isActive()) {
         emit(ChatDetailLoaded(
           chatId: event.chatId,
           chatTitle: localChat?.title ?? 'Чат',

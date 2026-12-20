@@ -78,6 +78,8 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
   }
 
   void _onTextChanged(String text) {
+    // Переключение микрофон → отправка: бар зависит от наличия текста
+    setState(() {});
     if (text.isNotEmpty && !_isTyping) {
       _isTyping = true;
       context.read<ChatDetailBloc>().add(ChatDetailTypingStarted(chatId: widget.chatId));

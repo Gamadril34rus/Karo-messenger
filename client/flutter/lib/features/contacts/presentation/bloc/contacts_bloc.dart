@@ -69,7 +69,7 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
 
     // Then fetch from server via repository
     // Автономный режим: локальный кэш — единственный источник
-    if (AutonomousService.active) return;
+    if (await AutonomousService.isActive()) return;
     try {
       final contacts = await _repository.getContacts();
 

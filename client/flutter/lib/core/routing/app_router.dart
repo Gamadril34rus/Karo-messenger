@@ -1,5 +1,7 @@
 // © 2024-2026 Бутаев Алексей Юрьевич. All rights reserved. PROPRIETARY AND CONFIDENTIAL.
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_theme.dart';
@@ -10,14 +12,19 @@ import '../../features/auth/presentation/screens/register_screen.dart';
 import '../../features/auth/presentation/screens/otp_verification_screen.dart';
 import '../../features/auth/presentation/screens/account_recovery_screen.dart';
 import '../../features/auth/presentation/screens/two_fa_verification_screen.dart';
+import '../../features/chat/presentation/bloc/chat_detail/chat_bloc.dart' show ChatDetailBloc;
+import '../../features/chat/presentation/bloc/chat_list/chat_bloc.dart' show ChatListBloc;
 import '../../features/chat/presentation/screens/chat_list_screen.dart';
 import '../../features/chat/presentation/screens/chat_detail_screen.dart';
+import '../../features/calls/presentation/bloc/calls_bloc.dart' show CallsBloc;
 import '../../features/calls/presentation/screens/calls_screen.dart';
 import '../../features/calls/presentation/screens/active_call_screen.dart';
 import '../../features/calls/presentation/screens/incoming_call_screen.dart';
 import '../../features/chat/presentation/screens/create_chat_screen.dart';
 import '../../features/chat/presentation/screens/forward_message_screen.dart';
+import '../../features/contacts/presentation/bloc/contacts_bloc.dart' show ContactsBloc;
 import '../../features/profile/presentation/screens/profile_edit_screen.dart';
+import '../../features/stories/presentation/bloc/stories_bloc.dart' show StoriesBloc;
 import '../../features/stories/presentation/screens/stories_screen.dart';
 import '../../features/profile/presentation/screens/profile_screen.dart';
 import '../../features/settings/presentation/screens/settings_main_screen.dart';
@@ -88,10 +95,42 @@ class AppRouter {
         navigatorKey: _shellNavigatorKey,
         builder: (context, state, child) => MainScaffold(child: child),
         routes: [
-          GoRoute(path: '/chats', pageBuilder: (context, state) => const NoTransitionPage(child: ChatListScreen())),
-          GoRoute(path: '/calls', pageBuilder: (context, state) => const NoTransitionPage(child: CallsScreen())),
-          GoRoute(path: '/stories', pageBuilder: (context, state) => const NoTransitionPage(child: StoriesScreen())),
-          GoRoute(path: '/contacts', pageBuilder: (context, state) => const NoTransitionPage(child: ContactsScreen())),
+          GoRoute(
+            path: '/chats',
+            pageBuilder: (context, state) => NoTransitionPage(
+              child: BlocProvider(
+                create: (_) => GetIt.instance<ChatListBloc>(),
+                child: const ChatListScreen(),
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/calls',
+            pageBuilder: (context, state) => NoTransitionPage(
+              child: BlocProvider(
+                create: (_) => GetIt.instance<CallsBloc>(),
+                child: const CallsScreen(),
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/stories',
+            pageBuilder: (context, state) => NoTransitionPage(
+              child: BlocProvider(
+                create: (_) => GetIt.instance<StoriesBloc>(),
+                child: const StoriesScreen(),
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/contacts',
+            pageBuilder: (context, state) => NoTransitionPage(
+              child: BlocProvider(
+                create: (_) => GetIt.instance<ContactsBloc>(),
+                child: const ContactsScreen(),
+              ),
+            ),
+          ),
           GoRoute(path: '/settings', pageBuilder: (context, state) => const NoTransitionPage(child: SettingsMainScreen())),
         ],
       ),
@@ -100,7 +139,10 @@ class AppRouter {
       GoRoute(
         path: '/chat/:id',
         parentNavigatorKey: _rootNavigatorKey,
-        builder: (context, state) => ChatDetailScreen(chatId: state.pathParameters['id']!),
+        builder: (context, state) => BlocProvider(
+          create: (_) => GetIt.instance<ChatDetailBloc>(),
+          child: ChatDetailScreen(chatId: state.pathParameters['id']!),
+        ),
       ),
 
       // ── Profile ─────────────────────────────────────────────
