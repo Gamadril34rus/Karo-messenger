@@ -1,85 +1,84 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:charo_messenger/core/domain/charo_repository.dart';
 import 'package:charo_messenger/core/services/group_management_service.dart';
+import 'package:charo_messenger/features/chat/data/chat_item.dart';
+
+class MockCharoRepository extends Mock implements CharoRepository {}
 
 void main() {
-  group('GroupInfo', () {
-    test('creates from JSON with all fields', () {
-      final json = {
-        'id': 'chat-1',
-        'title': 'Test Group',
-        'type': 'group',
-        'avatar_url': 'https://example.com/avatar.png',
-        'description': 'A test group',
-        'members': [
-          {
-            'user_id': 'user-1',
-            'username': 'alice',
-            'display_name': 'Alice',
-            'role': 'OWNER',
-          },
-        ],
-        'member_count': 5,
-      };
+  late MockCharoRepository repository;
+  late GroupManagementService service;
 
-      final info = GroupInfo.fromJson(json);
-      expect(info.id, 'chat-1');
-      expect(info.title, 'Test Group');
-      expect(info.type, 'group');
-      expect(info.avatarUrl, 'https://example.com/avatar.png');
-      expect(info.description, 'A test group');
-      expect(info.members.length, 1);
-      expect(info.memberCount, 5);
-    });
-
-    test('creates from JSON with missing fields', () {
-      final json = <String, dynamic>{};
-      final info = GroupInfo.fromJson(json);
-      expect(info.id, '');
-      expect(info.title, '');
-      expect(info.type, 'group');
-      expect(info.members, isEmpty);
-      expect(info.memberCount, 0);
-    });
+  setUp(() {
+    repository = MockCharoRepository();
+    service = GroupManagementService(repository: repository);
   });
 
-  group('GroupMember', () {
-    test('creates from JSON with snake_case fields', () {
-      final json = {
-        'user_id': 'u1',
-        'username': 'bob',
-        'display_name': 'Bob Smith',
-        'avatar_url': 'https://example.com/bob.png',
-        'role': 'ADMIN',
-      };
+  group('GroupManagementService', () {
+    test('createGroup delegates to createChat with type group', () async {
+      final chat = ChatItem(id: 'chat-1', type: 'group', title: 'Test Group');
+      when(() => repository.createChat('group', 'Test Group', ['u1', 'u2']))
+          .thenAnswer((_) async => chat);
 
-      final member = GroupMember.fromJson(json);
-      expect(member.userId, 'u1');
-      expect(member.username, 'bob');
-      expect(member.displayName, 'Bob Smith');
-      expect(member.avatarUrl, 'https://example.com/bob.png');
-      expect(member.role, 'ADMIN');
+      final created = await service.createGroup(
+        title: 'Test Group',
+        memberIds: ['u1', 'u2'],
+      );
+
+      expect(created.id, 'chat-1');
+      expect(created.title, 'Test Group');
+      verify(() => repository.createChat('group', 'Test Group', ['u1', 'u2'])).called(1);
     });
 
-    test('creates from JSON with camelCase fields', () {
-      final json = {
-        'userId': 'u2',
-        'username': 'carol',
-        'displayName': 'Carol',
-        'avatarUrl': 'https://example.com/carol.png',
-        'role': 'MEMBER',
-      };
+    test('createChannel delegates with type channel and no members', () async {
+      final chat = ChatItem(id: 'chat-2', type: 'channel', title: 'Test Channel');
+      when(() => repository.createChat('channel', 'Test Channel', null))
+          .thenAnswer((_) async => chat);
 
-      final member = GroupMember.fromJson(json);
-      expect(member.userId, 'u2');
-      expect(member.username, 'carol');
-      expect(member.displayName, 'Carol');
-      expect(member.role, 'MEMBER');
+      final created = await service.createChannel(title: 'Test Channel');
+
+      expect(created.id, 'chat-2');
+      verify(() => repository.createChat('channel', 'Test Channel', null)).called(1);
     });
 
-    test('defaults to MEMBER role when not specified', () {
-      final json = {'user_id': 'u3', 'username': 'dave'};
-      final member = GroupMember.fromJson(json);
-      expect(member.role, 'MEMBER');
+    test('updateGroupInfo passes title and avatarUrl', () async {
+      when(() => repository.updateGroupInfo('chat-1',
+              title: 'New', avatarUrl: 'https://example.com/a.png'))
+          .thenAnswer((_) async {});
+
+      await service.updateGroupInfo(
+        chatId: 'chat-1',
+        title: 'New',
+        avatarUrl: 'https://example.com/a.png',
+      );
+
+      verify(() => repository.updateGroupInfo('chat-1',
+              title: 'New', avatarUrl: 'https://example.com/a.png'))
+          .called(1);
+    });
+
+    test('addMember wraps single userId into a list', () async {
+      when(() => repository.addChatMembers('chat-1', ['u1']))
+          .thenAnswer((_) async {});
+
+      await service.addMember(chatId: 'chat-1', userId: 'u1');
+
+      verify(() => repository.addChatMembers('chat-1', ['u1'])).called(1);
+    });
+
+    test('removeMember, leaveGroup and deleteGroup delegate', () async {
+      when(() => repository.removeMember('chat-1', 'u1')).thenAnswer((_) async {});
+      when(() => repository.leaveGroup('chat-1')).thenAnswer((_) async {});
+      when(() => repository.deleteGroup('chat-1')).thenAnswer((_) async {});
+
+      await service.removeMember(chatId: 'chat-1', userId: 'u1');
+      await service.leaveGroup('chat-1');
+      await service.deleteGroup('chat-1');
+
+      verify(() => repository.removeMember('chat-1', 'u1')).called(1);
+      verify(() => repository.leaveGroup('chat-1')).called(1);
+      verify(() => repository.deleteGroup('chat-1')).called(1);
     });
   });
 }

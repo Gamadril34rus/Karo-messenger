@@ -13,6 +13,17 @@ import 'package:pointycastle/export.dart' as pc;
 /// - Forward secrecy через обновление пути (UpdatePath)
 /// - Post-compromise security через полное обновление дерева
 /// - Эффективное шифрование для подгрупп (tree-based paths)
+/// BigInt → байты фиксированной длины (big-endian, слева добиваем нулями).
+Uint8List _bigIntToFixedBytes(BigInt value, int length) {
+  final out = Uint8List(length);
+  var v = value;
+  for (var i = length - 1; i >= 0; i--) {
+    out[i] = (v & BigInt.from(0xFF)).toInt();
+    v = v >> 8;
+  }
+  return out;
+}
+
 class RatchetTree {
   final List<TreeNode> nodes;
   final Map<String, int> leafIndices;
@@ -204,9 +215,8 @@ class RatchetTree {
 
   String serialize() => jsonEncode(toJson());
 
-  factory RatchetTree deserialize(String data) {
-    return RatchetTree.fromJson(jsonDecode(data) as Map<String, dynamic>);
-  }
+  static RatchetTree deserialize(String data) =>
+      RatchetTree.fromJson(jsonDecode(data) as Map<String, dynamic>);
 
   // ─── Private helpers ──────────────────────────────────────────
 
@@ -284,8 +294,10 @@ class RatchetTree {
     secureRandom.seed(pc.KeyParameter(seeds));
 
     // Generate ECDH key pair using Curve25519-equivalent (via X9.63 EC)
-    final keyPair = pc.ECDHKeyGenerator(pc.ECCurve_secp256r1())
-        .generateKeyPair(secureRandom);
+    final keyGen = pc.ECKeyGenerator()
+      ..init(pc.ParametersWithRandom(
+          pc.ECKeyGeneratorParameters(pc.ECCurve_secp256r1()), secureRandom));
+    final keyPair = keyGen.generateKeyPair();
 
     final publicKey = keyPair.publicKey as pc.ECPublicKey;
     final qBytes = publicKey.Q!.getEncoded(false);
@@ -309,13 +321,15 @@ class RatchetTree {
     }
     secureRandom.seed(pc.KeyParameter(seeds));
 
-    final keyPair = pc.ECDHKeyGenerator(pc.ECCurve_secp256r1())
-        .generateKeyPair(secureRandom);
+    final keyGen = pc.ECKeyGenerator()
+      ..init(pc.ParametersWithRandom(
+          pc.ECKeyGeneratorParameters(pc.ECCurve_secp256r1()), secureRandom));
+    final keyPair = keyGen.generateKeyPair();
 
     final privateKey = keyPair.privateKey as pc.ECPrivateKey;
-    final dBytes = privateKey.d!.toByteArray();
+    final dBytes = _bigIntToFixedBytes(privateKey.d!, 32);
 
-    return base64Encode(Uint8List.fromList(dBytes));
+    return base64Encode(dBytes);
   }
 
   /// Path secret derivation — HKDF-SHA256 via PointyCastle
@@ -344,7 +358,6 @@ class RatchetTree {
     keyDigest.doFinal(keyBytes, 0);
 
     // Generate IV
-    final iv = Uint8List(16);
     final secureRandom = pc.FortunaRandom();
     final seeds = Uint8List(32);
     final strongRandom = Random.secure();
@@ -352,7 +365,7 @@ class RatchetTree {
     final now = DateTime.now().microsecondsSinceEpoch;
     for (int i = 0; i < 8; i++) { seeds[i] ^= ((now >> (i * 8)) & 0xFF); }
     secureRandom.seed(pc.KeyParameter(seeds));
-    secureRandom.nextBytes(iv);
+    final iv = secureRandom.nextBytes(16);
 
     // AES-256-CBC encrypt with PKCS7 padding
     final plaintextBytes = Uint8List.fromList(utf8.encode(plaintext));

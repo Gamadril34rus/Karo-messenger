@@ -25,7 +25,19 @@ class NotificationService {
   static final NotificationService instance = NotificationService._internal();
   NotificationService._internal();
 
-  final AudioPlayer _player = AudioPlayer();
+  /// Ленивое создание плеера: в окружениях без аудио-плагина (тесты,
+  /// некоторые десктопы) конструктор AudioPlayer бросает исключение —
+  /// сервис деградирует до беззвучного режима вместо падения.
+  AudioPlayer? _player;
+  AudioPlayer? get _audio {
+    if (_player != null) return _player;
+    try {
+      return _player = AudioPlayer();
+    } catch (e) {
+      logger.w('🔔 Audio unavailable — sounds disabled: $e');
+      return null;
+    }
+  }
   final FlutterLocalNotificationsPlugin _notificationsPlugin =
       FlutterLocalNotificationsPlugin();
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage(
@@ -47,12 +59,12 @@ class NotificationService {
 
   Future<void> initialize() async {
     if (_initialized) return;
+    try {
+      final storedSound = await _secureStorage.read(key: 'sound_enabled');
+      _soundEnabled = storedSound != 'false';
 
-    final storedSound = await _secureStorage.read(key: 'sound_enabled');
-    _soundEnabled = storedSound != 'false';
-
-    final storedPush = await _secureStorage.read(key: 'push_enabled');
-    _pushEnabled = storedPush != 'false';
+      final storedPush = await _secureStorage.read(key: 'push_enabled');
+      _pushEnabled = storedPush != 'false';
 
     // Initialize flutter_local_notifications
     const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
@@ -82,6 +94,11 @@ class NotificationService {
 
     _initialized = true;
     logger.i('🔔 NotificationService initialized (sound=${_soundEnabled}, push=${_pushEnabled})');
+    } catch (e) {
+      // Деградация: без звука/пушей приложение продолжает работать
+      _initialized = true;
+      logger.w('🔔 NotificationService degraded (no sound/push here): $e');
+    }
   }
 
   Future<void> setSoundEnabled(bool enabled) async {
@@ -227,7 +244,7 @@ class NotificationService {
   Future<void> playMessageSound() async {
     if (!_soundEnabled) return;
     try {
-      await _player.play(AssetSource('sounds/charo_message.wav'));
+      await _audio?.play(AssetSource('sounds/charo_message.wav'));
       logger.d('🔔 Charo message sound played');
     } catch (e) {
       logger.e('Failed to play message sound: $e');
@@ -237,7 +254,7 @@ class NotificationService {
   Future<void> playSendSound() async {
     if (!_soundEnabled) return;
     try {
-      await _player.play(AssetSource('sounds/charo_send.wav'));
+      await _audio?.play(AssetSource('sounds/charo_send.wav'));
       logger.d('🔔 Charo send sound played');
     } catch (e) {
       logger.e('Failed to play send sound: $e');
@@ -247,9 +264,9 @@ class NotificationService {
   Future<void> playCallSound() async {
     if (!_soundEnabled) return;
     try {
-      await _player.setVolume(1.0);
-      await _player.setReleaseMode(ReleaseMode.loop);
-      await _player.play(AssetSource('sounds/charo_call.wav'));
+      await _audio?.setVolume(1.0);
+      await _audio?.setReleaseMode(ReleaseMode.loop);
+      await _audio?.play(AssetSource('sounds/charo_call.wav'));
       logger.d('🔔 Charo call sound playing (loop)');
     } catch (e) {
       logger.e('Failed to play call sound: $e');
@@ -258,8 +275,8 @@ class NotificationService {
 
   Future<void> stopCallSound() async {
     try {
-      await _player.stop();
-      await _player.setReleaseMode(ReleaseMode.release);
+      await _audio?.stop();
+      await _audio?.setReleaseMode(ReleaseMode.release);
       logger.d('🔔 Call sound stopped');
     } catch (e) {
       logger.e('Failed to stop call sound: $e');
@@ -269,7 +286,7 @@ class NotificationService {
   Future<void> playOnlineSound() async {
     if (!_soundEnabled) return;
     try {
-      await _player.play(AssetSource('sounds/charo_online.wav'));
+      await _audio?.play(AssetSource('sounds/charo_online.wav'));
       logger.d('🔔 Charo online sound played');
     } catch (e) {
       logger.e('Failed to play online sound: $e');
@@ -279,7 +296,7 @@ class NotificationService {
   Future<void> playSystemSound() async {
     if (!_soundEnabled) return;
     try {
-      await _player.play(AssetSource('sounds/charo_system.wav'));
+      await _audio?.play(AssetSource('sounds/charo_system.wav'));
       logger.d('🔔 Charo system sound played');
     } catch (e) {
       logger.e('Failed to play system sound: $e');
@@ -301,7 +318,7 @@ class NotificationService {
   // ─── Cleanup ─────────────────────────────────────────────────────
 
   void dispose() {
-    _player.dispose();
+    _player?.dispose();
     _soundStateController.close();
   }
 }

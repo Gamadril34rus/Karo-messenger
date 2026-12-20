@@ -202,4 +202,14 @@ describe('API Structure', () => {
     });
     expect(response.statusCode).not.toBe(404);
   });
+
+  it('should have /api/v1/sync/net-probe route (ЧС bandwidth probe)', async () => {
+    const response = await server.inject({
+      method: 'GET',
+      url: '/api/v1/sync/net-probe?size=1024',
+      headers: { authorization: 'Bearer test' },
+    });
+    // Route must exist (401 without valid token is fine — auth guard works)
+    expect(response.statusCode).not.toBe(404);
+  });
 });

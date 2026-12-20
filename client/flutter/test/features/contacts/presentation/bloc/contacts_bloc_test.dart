@@ -1,21 +1,51 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:charo_messenger/core/network/api_client.dart';
-import 'package:charo_messenger/features/contacts/presentation/bloc/contacts_bloc.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:charo_messenger/core/domain/charo_repository.dart';
+import 'package:charo_messenger/core/storage/local_db.dart';
 import 'package:charo_messenger/features/contacts/data/contact_item.dart';
+import 'package:charo_messenger/features/contacts/presentation/bloc/contacts_bloc.dart';
+
+class MockCharoRepository extends Mock implements CharoRepository {}
+class MockAppDatabase extends Mock implements AppDatabase {}
+
+List<ContactItem> _contacts() => const [
+      ContactItem(
+        userId: 'user1',
+        displayName: 'Alice',
+        username: 'alice',
+        isOnline: true,
+      ),
+      ContactItem(
+        userId: 'user2',
+        displayName: 'Bob',
+        username: 'bob',
+        isOnline: false,
+      ),
+    ];
 
 /// Тесты ContactsBloc — загрузка, добавление, удаление контактов
 void main() {
+  late MockCharoRepository repository;
+  late MockAppDatabase localDb;
+
+  setUp(() {
+    repository = MockCharoRepository();
+    localDb = MockAppDatabase();
+    when(() => repository.getContacts()).thenAnswer((_) async => _contacts());
+    when(() => repository.addContact(any())).thenAnswer((_) async {});
+    when(() => repository.deleteContact(any())).thenAnswer((_) async {});
+    when(() => repository.syncContacts(any())).thenAnswer((_) async {});
+  });
+
   group('ContactsBloc', () {
     test('initial state is ContactsInitial', () {
-      final apiClient = _MockContactsApiClient();
-      final bloc = ContactsBloc(apiClient: apiClient);
+      final bloc = ContactsBloc(repository: repository, localDb: localDb);
       expect(bloc.state, isA<ContactsInitial>());
       bloc.close();
     });
 
     test('ContactsLoadRequested emits loading then loaded', () async {
-      final apiClient = _MockContactsApiClient();
-      final bloc = ContactsBloc(apiClient: apiClient);
+      final bloc = ContactsBloc(repository: repository, localDb: localDb);
 
       final states = <ContactsState>[];
       bloc.stream.listen(states.add);
@@ -30,8 +60,7 @@ void main() {
     });
 
     test('ContactAdded triggers reload', () async {
-      final apiClient = _MockContactsApiClient();
-      final bloc = ContactsBloc(apiClient: apiClient);
+      final bloc = ContactsBloc(repository: repository, localDb: localDb);
 
       final states = <ContactsState>[];
       bloc.stream.listen(states.add);
@@ -42,7 +71,7 @@ void main() {
 
       // Add contact
       bloc.add(ContactAdded(identifier: 'newuser'));
-      await Future.delayed(const Duration(milliseconds: 100));
+      await Future.delayed(const Duration(milliseconds: 200));
 
       // Should have loaded again after add
       expect(states.where((s) => s is ContactsLoaded).length, greaterThanOrEqualTo(2));
@@ -51,8 +80,7 @@ void main() {
     });
 
     test('ContactDeleted removes from list', () async {
-      final apiClient = _MockContactsApiClient();
-      final bloc = ContactsBloc(apiClient: apiClient);
+      final bloc = ContactsBloc(repository: repository, localDb: localDb);
 
       // Load first
       bloc.add(ContactsLoadRequested());
@@ -63,19 +91,20 @@ void main() {
       await Future.delayed(const Duration(milliseconds: 100));
 
       final loadedState = bloc.state;
+      expect(loadedState, isA<ContactsLoaded>());
       if (loadedState is ContactsLoaded) {
         expect(loadedState.contacts.any((c) => c.userId == 'user1'), isFalse);
+        expect(loadedState.contacts.length, 1);
       }
 
       bloc.close();
     });
 
     test('ContactsSyncRequested triggers reload', () async {
-      final apiClient = _MockContactsApiClient();
-      final bloc = ContactsBloc(apiClient: apiClient);
+      final bloc = ContactsBloc(repository: repository, localDb: localDb);
 
       bloc.add(ContactsSyncRequested());
-      await Future.delayed(const Duration(milliseconds: 100));
+      await Future.delayed(const Duration(milliseconds: 200));
 
       // Should have loaded after sync
       expect(bloc.state, isA<ContactsLoaded>());
@@ -95,51 +124,4 @@ void main() {
       expect(item.avatarUrl, isNull);
     });
   });
-}
-
-/// Mock ApiClient that returns contact data
-class _MockContactsApiClient extends ApiClient {
-  _MockContactsApiClient() : super(_MockSecureStorage());
-
-  @override
-  Future<ApiResponse> get(String path, {Map<String, dynamic>? queryParameters}) async {
-    if (path == '/api/v1/contacts') {
-      return ApiResponse(data: [
-        {
-          'contact_user_id': 'user1',
-          'display_name': 'Alice',
-          'contact_user': {
-            'username': 'alice',
-            'avatar_url': null,
-            'is_online': true,
-          },
-        },
-        {
-          'contact_user_id': 'user2',
-          'display_name': 'Bob',
-          'contact_user': {
-            'username': 'bob',
-            'avatar_url': null,
-            'is_online': false,
-          },
-        },
-      ]);
-    }
-    return ApiResponse(data: []);
-  }
-
-  @override
-  Future<ApiResponse> post(String path, {dynamic data}) async {
-    return ApiResponse(data: {});
-  }
-
-  @override
-  Future<ApiResponse> delete(String path) async {
-    return ApiResponse(data: {});
-  }
-}
-
-class _MockSecureStorage extends SecureStorageHelper {
-  @override
-  Future<String?> getAccessToken() async => 'mock-token';
 }

@@ -56,6 +56,10 @@ abstract class CharoRepository {
 
   Future<void> deleteChat(String chatId);
 
+  /// ID собеседника в личном чате (для P2P-передачи файлов).
+  /// null — групповой чат или чат не найден: P2P не применяется.
+  Future<String?> getChatPeerId(String chatId);
+
   // ─── Messages ──────────────────────────────────────────────────
 
   Future<List<MessageItem>> getMessages(String chatId, {int limit = 50, String? afterId});

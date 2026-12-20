@@ -1,6 +1,7 @@
 // © 2024-2026 Бутаев Алексей Юрьевич. All rights reserved. PROPRIETARY AND CONFIDENTIAL.
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:get_it/get_it.dart';
 
 import '../../../../core/domain/charo_repository.dart';
 import '../../../../core/e2ee/e2ee_manager.dart';
@@ -8,6 +9,8 @@ import '../../../../core/network/api_client.dart' show CharoApiException;
 import '../../../../core/storage/secure_storage.dart';
 import '../../../../core/network/ws_client.dart';
 import '../../../../core/audio/notification_service.dart';
+import '../../../../core/services/autonomous_service.dart';
+import '../../../../core/storage/local_db.dart' as db;
 import '../../../../core/utils/logger.dart';
 
 // ─── События ──────────────────────────────────────────────────────
@@ -104,6 +107,9 @@ final class Auth2faVerifyRequested extends AuthEvent {
 
 /// Выход
 final class AuthLogoutRequested extends AuthEvent {}
+
+/// Вход в автономный режим — без сервера (локальная сессия + демо-данные)
+final class AuthAutonomousLoginRequested extends AuthEvent {}
 
 /// Удаление аккаунта
 final class AuthDeleteAccountRequested extends AuthEvent {
@@ -235,6 +241,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     on<AuthRegisterRequested>(_onRegisterRequested);
     on<AuthOAuthRequested>(_onOAuthRequested);
     on<AuthLogoutRequested>(_onLogoutRequested);
+    on<AuthAutonomousLoginRequested>(_onAutonomousLoginRequested);
     on<AuthDeleteAccountRequested>(_onDeleteAccountRequested);
     on<AuthRefreshRequested>(_onRefreshRequested);
     on<AuthAccountRecoveryRequested>(_onAccountRecoveryRequested);
@@ -251,6 +258,17 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       final token = await _secureStorage.getAccessToken();
       if (token == null) {
         emit(AuthUnauthenticated());
+        return;
+      }
+
+      // Автономный режим: маркерный токен — серверные вызовы не нужны
+      if (token == AutonomousService.localToken) {
+        AutonomousService.active = true;
+        emit(AuthAuthenticated(
+          userId: AutonomousService.localUserId,
+          username: 'me',
+          displayName: 'Я',
+        ));
         return;
       }
 
@@ -405,6 +423,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     AuthLogoutRequested event,
     Emitter<AuthState> emit,
   ) async {
+    await AutonomousService.deactivate();
     try {
       await _repository.logout();
     } catch (_) {}
@@ -413,6 +432,29 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     await E2EEKeyManager.instance.wipeAllKeys();
     await _secureStorage.clearAll();
     emit(AuthUnauthenticated());
+  }
+
+  /// Автономный вход: локальная сессия + демо-данные, без сервера.
+  Future<void> _onAutonomousLoginRequested(
+    AuthAutonomousLoginRequested event,
+    Emitter<AuthState> emit,
+  ) async {
+    emit(AuthLoading());
+    try {
+      // Общий синглтон БД из DI — тот же инстанс, что у блоков экранов
+      await AutonomousService.enter(
+        _secureStorage,
+        GetIt.instance<db.AppDatabase>(),
+      );
+      emit(AuthAuthenticated(
+        userId: AutonomousService.localUserId,
+        username: 'me',
+        displayName: 'Я',
+      ));
+    } catch (e) {
+      logger.e('Autonomous login error: $e');
+      emit(AuthError(message: 'Не удалось запустить автономный режим'));
+    }
   }
 
   // ─── Удаление аккаунта ─────────────────────────────────────────

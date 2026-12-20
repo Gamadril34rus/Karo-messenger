@@ -143,10 +143,19 @@ export async function chatsRoutes(fastify: FastifyInstance) {
       },
     });
 
-    return reply.send(chat);
+    // peer_id — для личного чата ID собеседника (нужен клиенту для
+    // P2P-передачи файлов: WebRTC-сигналы адресуются конкретному
+    // пользователю, а не чату). Для групп null — P2P в группах не
+    // используется, файлы там идут через сервер.
+    let peerId: string | null = null;
+    if (chat?.type === 'PRIVATE') {
+      peerId = chat.members.find(mem => mem.userId !== userId)?.userId ?? null;
+    }
+
+    return reply.send({ ...chat, peer_id: peerId });
   });
 
-  // PATCH /chats/:id — Обновить чат (title, avatar, disappear_timer, is_muted, is_pinned, is_archived)
+  // PATCH /chats/:id — Обновление чата (title, avatar, disappear_timer, is_muted, is_pinned, is_archived)
   fastify.patch('/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
     const userId = request.userId!;

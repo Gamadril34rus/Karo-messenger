@@ -46,6 +46,17 @@ void main() {
       expect(AppConstants.supportedLanguages.length, greaterThanOrEqualTo(10));
     });
 
+    test('themePresets has exactly 7 complete themes', () {
+      expect(AppConstants.themePresets.length, 7);
+      const modes = ['light', 'dark', 'amoled'];
+      const accents = ['blue', 'tesla', 'graphite', 'violet', 'green', 'orange', 'red', 'pink', 'cyan'];
+      for (final preset in AppConstants.themePresets) {
+        expect(preset['mode'], isIn(modes));
+        expect(preset['accent'], isIn(accents));
+        expect(preset['label'], isNotEmpty);
+      }
+    });
+
     test('disappearingTimers is not empty', () {
       expect(AppConstants.disappearingTimers, isNotEmpty);
     });
@@ -132,12 +143,12 @@ void main() {
       expect(s1, same(s2));
     });
 
-    test('static convenience methods exist', () {
-      // Just verifying they don't throw in test environment
-      expect(HapticService.selection, isA<Function>());
-      expect(HapticService.light, isA<Function>());
-      expect(HapticService.medium, isA<Function>());
-      expect(HapticService.heavy, isA<Function>());
+    test('convenience methods exist on instance', () {
+      final haptic = HapticService.instance;
+      expect(haptic.selectionClick, isA<Function>());
+      expect(haptic.light, isA<Function>());
+      expect(haptic.medium, isA<Function>());
+      expect(haptic.heavy, isA<Function>());
     });
   });
 

@@ -98,6 +98,9 @@ dependencies:
   swipe_to: ^1.0.6
   emoji_picker_flutter: ^4.5.3
 
+  # TTS — озвучивание сообщений системным движком (бесплатно, офлайн)
+  flutter_tts: ^3.8.3
+
   # Desktop
   window_manager: ^0.4.3
   tray_manager: ^0.2.3

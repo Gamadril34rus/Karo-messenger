@@ -4,6 +4,7 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/domain/charo_repository.dart';
 import '../../../../core/network/api_client.dart' show CharoApiException;
+import '../../../../core/services/autonomous_service.dart';
 import '../../../../core/storage/local_db.dart' as db;
 import '../../../../core/utils/logger.dart';
 import '../../data/contact_item.dart';
@@ -67,6 +68,8 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
     }
 
     // Then fetch from server via repository
+    // Автономный режим: локальный кэш — единственный источник
+    if (await AutonomousService.isActive()) return;
     try {
       final contacts = await _repository.getContacts();
 

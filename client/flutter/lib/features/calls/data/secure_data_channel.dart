@@ -1,5 +1,6 @@
 // © 2024-2026 Бутаев Алексей Юрьевич. All rights reserved. PROPRIETARY AND CONFIDENTIAL.
 import 'dart:async';
+import 'dart:convert';
 
 import '../../../core/e2ee/e2ee_manager.dart';
 import '../../../core/errors/app_error.dart';
@@ -61,11 +62,17 @@ class SecureDataChannel {
         return;
       }
 
+      Object? decoded;
+      try {
+        decoded = jsonDecode(decryptedData);
+      } catch (_) {
+        decoded = null;
+      }
       final secureMessage = SecureDataChannelMessage(
         type: message.type,
         chatId: message.chatId,
         senderId: senderId,
-        data: decryptedData is Map<String, dynamic> ? decryptedData : {'text': decryptedData},
+        data: decoded is Map<String, dynamic> ? decoded : {'text': decryptedData},
         isEncrypted: true,
         timestamp: message.timestamp,
       );
@@ -79,7 +86,7 @@ class SecureDataChannel {
     }
   }
 
-  bool sendSecureMessage({
+  Future<bool> sendSecureMessage({
     required String recipientId,
     required DataChannelMessageType type,
     required String chatId,
@@ -108,7 +115,7 @@ class SecureDataChannel {
     return sent;
   }
 
-  bool sendSecureReaction({
+  Future<bool> sendSecureReaction({
     required String recipientId,
     required String chatId,
     required String messageId,
@@ -124,7 +131,7 @@ class SecureDataChannel {
     );
   }
 
-  bool sendSecureChat({
+  Future<bool> sendSecureChat({
     required String recipientId,
     required String chatId,
     required String text,
@@ -139,7 +146,7 @@ class SecureDataChannel {
     );
   }
 
-  bool sendSecureFileChunk({
+  Future<bool> sendSecureFileChunk({
     required String recipientId,
     required String chatId,
     required String fileId,

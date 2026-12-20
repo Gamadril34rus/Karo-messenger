@@ -1,11 +1,16 @@
 // © 2024-2026 Бутаев Алексей Юрьевич. All rights reserved. PROPRIETARY AND CONFIDENTIAL.
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../shared/widgets/charo_widgets.dart';
+import '../bloc/settings_bloc.dart';
 
-/// Настройки внешнего вида — премиальный grouped layout
+/// Настройки внешнего вида — премиальный grouped layout.
+///
+/// Тема, акцент и размер текста подключены к SettingsBloc — изменения
+/// применяются мгновенно и переживают перезапуск.
 class SettingsAppearanceScreen extends StatefulWidget {
   const SettingsAppearanceScreen({super.key});
 
@@ -14,91 +19,57 @@ class SettingsAppearanceScreen extends StatefulWidget {
 }
 
 class _SettingsAppearanceScreenState extends State<SettingsAppearanceScreen> {
-  String _themeMode = 'system';
-  String _accentColor = 'blue';
+  // Косметические опции (не влияют на ThemeData)
   String _chatBubbleStyle = 'rounded';
-  double _textScale = 1.0;
   String _chatBackground = 'default';
 
   @override
   Widget build(BuildContext context) {
+    // Значения из состояния блока — обновляются сразу после загрузки
+    final settings = context.watch<SettingsBloc>().state;
+    final themeMode = settings.themeMode;
+    final accentColor = settings.themeAccent;
+    final textScale = settings.textScale;
+
     return Scaffold(
       appBar: AppBar(title: const Text('Оформление')),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 32),
         children: [
-          // ── Theme picker ──────────────────────────────────────
+          // ── Theme gallery: 7 готовых тем (в духе Telegram) ─────
           CharoSection(
-            title: 'Тема',
+            title: 'Тема оформления',
             children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: Row(
-                  children: AppConstants.themeOptions.map((option) {
-                    final isSelected = _themeMode == option['key'];
-                    return Expanded(
-                      child: GestureDetector(
-                        onTap: () => setState(() => _themeMode = option['key']!),
-                        child: AnimatedContainer(
-                          duration: AppConstants.animationDurationMedium,
-                          margin: const EdgeInsets.symmetric(horizontal: 4),
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          decoration: BoxDecoration(
-                            color: isSelected
-                                ? context.colors.primary
-                                : context.colors.outlineVariant,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Column(
-                            children: [
-                              Icon(
-                                option['key'] == 'light'
-                                    ? Icons.light_mode
-                                    : option['key'] == 'dark'
-                                        ? Icons.dark_mode
-                                        : option['key'] == 'amoled'
-                                            ? Icons.nights_stay
-                                            : Icons.brightness_auto,
-                                color: isSelected ? Colors.white : context.colors.onSurface,
-                                size: 24,
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                option['label']!,
-                                style: TextStyle(
-                                  color: isSelected ? Colors.white : context.colors.onSurface,
-                                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
+              SwitchListTile(
+                title: Text('Как в системе',
+                    style: context.typography.bodyLarge),
+                subtitle: Text('Светлая или тёмная — по настройкам устройства',
+                    style: context.typography.bodySmall),
+                value: themeMode == 'system',
+                onChanged: (v) => context.read<SettingsBloc>().add(
+                      SettingsThemeChanged(themeMode: v ? 'system' : 'light'),
+                    ),
               ),
-            ],
-          ),
-
-          // ── Accent color ──────────────────────────────────────
-          CharoSection(
-            title: 'Цвет акцента',
-            children: [
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                 child: Wrap(
                   spacing: 12,
-                  runSpacing: 8,
-                  children: [
-                    _AccentColorOption(color: const Color(0xFF2563EB), name: 'Синий', colorKey: 'blue', selectedKey: _accentColor, onSelect: (k) => setState(() => _accentColor = k)),
-                    _AccentColorOption(color: const Color(0xFF8B5CF6), name: 'Фиолетовый', colorKey: 'violet', selectedKey: _accentColor, onSelect: (k) => setState(() => _accentColor = k)),
-                    _AccentColorOption(color: const Color(0xFF10B981), name: 'Зелёный', colorKey: 'green', selectedKey: _accentColor, onSelect: (k) => setState(() => _accentColor = k)),
-                    _AccentColorOption(color: const Color(0xFFF59E0B), name: 'Оранжевый', colorKey: 'orange', selectedKey: _accentColor, onSelect: (k) => setState(() => _accentColor = k)),
-                    _AccentColorOption(color: const Color(0xFFEF4444), name: 'Красный', colorKey: 'red', selectedKey: _accentColor, onSelect: (k) => setState(() => _accentColor = k)),
-                    _AccentColorOption(color: const Color(0xFFEC4899), name: 'Розовый', colorKey: 'pink', selectedKey: _accentColor, onSelect: (k) => setState(() => _accentColor = k)),
-                    _AccentColorOption(color: const Color(0xFF06B6D4), name: 'Голубой', colorKey: 'cyan', selectedKey: _accentColor, onSelect: (k) => setState(() => _accentColor = k)),
-                  ],
+                  runSpacing: 12,
+                  children: AppConstants.themePresets.map((preset) {
+                    return _ThemePresetCard(
+                      preset: preset,
+                      isSelected: themeMode == preset['mode'] &&
+                          accentColor == preset['accent'],
+                      onTap: () {
+                        context.read<SettingsBloc>().add(
+                              SettingsThemeChanged(themeMode: preset['mode']!),
+                            );
+                        context.read<SettingsBloc>().add(
+                              SettingsAccentChanged(accent: preset['accent']!),
+                            );
+                      },
+                    );
+                  }).toList(),
                 ),
               ),
             ],
@@ -116,7 +87,7 @@ class _SettingsAppearanceScreenState extends State<SettingsAppearanceScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text('А', style: context.typography.bodySmall),
-                        Text(_textScaleLabel(_textScale), style: context.typography.bodyMedium?.copyWith(
+                        Text(_textScaleLabel(textScale), style: context.typography.bodyMedium?.copyWith(
                           fontWeight: FontWeight.w600,
                           color: context.colors.primary,
                         )),
@@ -124,11 +95,13 @@ class _SettingsAppearanceScreenState extends State<SettingsAppearanceScreen> {
                       ],
                     ),
                     Slider(
-                      value: _textScale,
+                      value: textScale,
                       min: AppConstants.textScaleMin,
                       max: AppConstants.textScaleMax,
                       divisions: 10,
-                      onChanged: (v) => setState(() => _textScale = v),
+                      onChanged: (v) => context.read<SettingsBloc>().add(
+                            SettingsTextScaleChanged(textScale: v),
+                          ),
                     ),
                     Container(
                       padding: const EdgeInsets.all(12),
@@ -138,7 +111,7 @@ class _SettingsAppearanceScreenState extends State<SettingsAppearanceScreen> {
                       ),
                       child: Text(
                         'Пример текста сообщения с текущим размером',
-                        style: TextStyle(fontSize: 14 * _textScale, height: 1.45),
+                        style: TextStyle(fontSize: 14 * textScale, height: 1.45),
                       ),
                     ),
                   ],
@@ -168,7 +141,7 @@ class _SettingsAppearanceScreenState extends State<SettingsAppearanceScreen> {
             ],
           ),
 
-          // ── App icon ──────────────────────────────────────────
+          // ── App icon ──────────────────────────────────────
           CharoSection(
             title: 'Иконка приложения',
             children: [
@@ -277,48 +250,103 @@ class _SettingsAppearanceScreenState extends State<SettingsAppearanceScreen> {
   }
 }
 
-/// Accent color option with animated selection ring
-class _AccentColorOption extends StatelessWidget {
-  final Color color;
-  final String name;
-  final String colorKey;
-  final String selectedKey;
-  final ValueChanged<String> onSelect;
+/// Карточка готовой темы с мини-превью чата (в духе Telegram)
+class _ThemePresetCard extends StatelessWidget {
+  final Map<String, String> preset;
+  final bool isSelected;
+  final VoidCallback onTap;
 
-  const _AccentColorOption({
-    required this.color,
-    required this.name,
-    required this.colorKey,
-    required this.selectedKey,
-    required this.onSelect,
+  const _ThemePresetCard({
+    required this.preset,
+    required this.isSelected,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final isSelected = selectedKey == colorKey;
+    final accent = AppTheme.accentFromKey(preset['accent']);
+    final palette = AppTheme.palettes[accent]!;
+    final isDarkBg = preset['mode'] != 'light';
+    final bubbleColor = isDarkBg ? palette.primaryDark : palette.primaryLight;
+
     return GestureDetector(
-      onTap: () => onSelect(colorKey),
+      onTap: onTap,
       child: Column(
         children: [
           AnimatedContainer(
-            duration: AppConstants.animationDurationShort,
-            width: 44,
-            height: 44,
+            duration: AppConstants.animationDurationMedium,
+            width: 76,
+            height: 96,
+            padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: color,
-              shape: BoxShape.circle,
-              border: isSelected
-                  ? Border.all(color: context.colors.onSurface, width: 3)
-                  : Border.all(color: context.colors.outline, width: 1),
+              color: preset['mode'] == 'amoled'
+                  ? Colors.black
+                  : isDarkBg
+                      ? const Color(0xFF17181C)
+                      : const Color(0xFFFAFAFA),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: isSelected ? bubbleColor : context.colors.outline,
+                width: isSelected ? 3 : 1,
+              ),
             ),
-            child: isSelected
-                ? const Icon(Icons.check, color: Colors.white, size: 20)
-                : null,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // «Входящее» сообщение — нейтральный пузырь
+                Container(
+                  width: 40,
+                  height: 12,
+                  decoration: BoxDecoration(
+                    color: isDarkBg
+                        ? const Color(0xFF2C2D33)
+                        : const Color(0xFFE8E8EC),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                ),
+                // «Исходящее» сообщение — пузырь в цвете акцента
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Container(
+                    width: 44,
+                    height: 16,
+                    decoration: BoxDecoration(
+                      color: bubbleColor,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                  ),
+                ),
+                // Строка ввода
+                Container(
+                  width: double.infinity,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: isDarkBg
+                        ? const Color(0xFF232429)
+                        : const Color(0xFFF0F0F4),
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 4),
-          Text(name, style: context.typography.bodySmall?.copyWith(
-            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-          )),
+          const SizedBox(height: 6),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (isSelected) ...[
+                Icon(Icons.check_circle, size: 16, color: bubbleColor),
+                const SizedBox(width: 4),
+              ],
+              Text(
+                preset['label']!,
+                style: context.typography.bodySmall?.copyWith(
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );

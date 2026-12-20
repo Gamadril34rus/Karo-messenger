@@ -107,7 +107,7 @@ class DesktopTitleBar extends StatelessWidget {
 
   List<Widget> _windowButtons(bool isDark) {
     final iconColor = isDark ? Colors.white70 : Colors.black54;
-    final hoverColor = isDark ? Colors.white12 : Colors.black5;
+    final hoverColor = isDark ? Colors.white12 : Colors.black12;
 
     return [
       // Minimize

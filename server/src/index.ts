@@ -1,4 +1,3 @@
-// © 2024-2026 Бутаев Алексей Юрьевич. All rights reserved. PROPRIETARY AND CONFIDENTIAL.
 /**
  * ЧАРО — Backend Server
  * Fastify + TypeScript + Prisma + WebSocket
@@ -29,6 +28,7 @@ import { stickersRoutes } from './modules/stickers/stickers.routes';
 import { nearbyRoutes } from './modules/nearby/nearby.routes';
 import { mlsRoutes } from './modules/mls/mls.routes';
 import { searchRoutes } from './modules/search/search.routes';
+import { syncRoutes } from './modules/sync/sync.routes';
 
 import { wsHandler } from './ws/connection';
 import { errorHandler } from './middleware/errorHandler';
@@ -189,6 +189,7 @@ export async function buildServer(): Promise<FastifyInstance> {
         { name: 'stickers', description: 'Sticker packs' },
         { name: 'nearby', description: 'Nearby users' },
         { name: 'mls', description: 'MLS (E2EE groups)' },
+        { name: 'sync', description: 'Anti-block sync (long-polling fallback)' },
       ],
     },
   });
@@ -271,6 +272,9 @@ export async function buildServer(): Promise<FastifyInstance> {
 
       // Global search (top-level)
       api.register(searchRoutes, { prefix: '/search' });
+
+      // Anti-block: long-polling fallback для клиентов за DPI
+      api.register(syncRoutes, { prefix: '/sync' });
     },
     { prefix: '/api/v1' }
   );

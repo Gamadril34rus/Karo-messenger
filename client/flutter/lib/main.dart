@@ -10,7 +10,9 @@ import 'core/theme/app_theme.dart';
 import 'core/routing/app_router.dart';
 import 'core/constants/app_constants.dart';
 import 'core/network/api_client.dart';
+import 'core/network/network_quality_monitor.dart';
 import 'core/network/ws_client.dart';
+import 'core/network/p2p_file_service.dart';
 import 'core/storage/secure_storage.dart';
 import 'core/storage/local_db.dart';
 import 'core/domain/charo_repository.dart';
@@ -25,6 +27,7 @@ import 'core/desktop/desktop_initializer.dart';
 import 'core/desktop/desktop_hotkeys.dart';
 import 'core/desktop/desktop_platform.dart';
 
+import 'core/services/emergency_mode_service.dart';
 import 'core/services/offline_sync_service.dart';
 import 'core/services/push_notification_service.dart';
 import 'core/services/voice_message_service.dart';
@@ -34,6 +37,8 @@ import 'core/services/block_list_service.dart';
 import 'core/services/group_management_service.dart';
 import 'core/services/email_verification_service.dart';
 import 'core/services/crash_reporting_service.dart';
+import 'core/services/tts_service.dart';
+import 'core/services/transcription_service.dart';
 
 import 'features/calls/presentation/screens/incoming_call_screen.dart';
 
@@ -201,7 +206,9 @@ Future<void> _setupDependencies(
   // Network
   final apiClient = ApiClient(sl());
   sl.registerLazySingleton<ApiClient>(() => apiClient);
-  sl.registerLazySingleton<WsClient>(() => WsClient(sl()));
+  // ApiClient внутри WsClient: без него REST long-polling fallback
+  // (когда DPI рвёт WSS) не может включиться
+  sl.registerLazySingleton<WsClient>(() => WsClient(sl(), apiClient: apiClient));
 
   // Repository — абстрактный слой для замены сервера
   sl.registerLazySingleton<CharoRepository>(() => CharoApiRepository(
@@ -240,6 +247,23 @@ Future<void> _setupDependencies(
   // Crash reporting (Sentry)
   sl.registerLazySingleton<CrashReportingService>(() => CrashReportingService.instance);
 
+  // P2P-передача файлов напрямую между устройствами (WebRTC DataChannel,
+  // как в ICQ). Сервер видит только сигналы offer/answer, сами байты
+  // идут напрямую и зашифрованы DTLS — без этого экземпляра
+  // P2pFileService.instance == null и прямые передачи не работают.
+  final p2pFiles = P2pFileService(
+    wsClient: sl<WsClient>(),
+    apiClient: sl<ApiClient>(),
+    localDb: sl<AppDatabase>(),
+  );
+  sl.registerLazySingleton<P2pFileService>(() => p2pFiles);
+
+  // Озвучивание сообщений системным TTS-движком (бесплатно, офлайн)
+  sl.registerLazySingleton<TtsService>(() => TtsService.instance);
+
+  // Распознавание голосовых в текст (серверный Whisper + кэш)
+  sl.registerLazySingleton<TranscriptionService>(() => TranscriptionService.instance);
+
   // ─── Инициализация сервисов ──────────────────────────────────────
 
   // Disappearing messages — привязка к локальной БД
@@ -254,6 +278,19 @@ Future<void> _setupDependencies(
   // Crash reporting — Sentry
   await sl<CrashReportingService>().initialize();
 
+  // P2P-передача: подписка на сигналы + восстановление реестра
+  // принятых файлов (переживает рестарт)
+  await sl<P2pFileService>().initialize();
+
+  // TTS + транскрипция голосовых
+  await sl<TtsService>().initialize();
+  await sl<TranscriptionService>().initialize();
+
+  // Режим ЧС: восстановление состояния + монитор качества сети —
+  // автодетекция «резаной» сети (H/Edge) при беспилотной опасности
+  await EmergencyModeService.instance.initialize();
+  NetworkQualityMonitor.instance.initialize(apiClient);
+
   // ─── Bridge: WsClient → OfflineSyncService ────────────────────────
   // При восстановлении WS-соединения — помечаем онлайн и flush queue
   sl<WsClient>().connectionState.listen((wsState) {
@@ -267,6 +304,63 @@ Future<void> _setupDependencies(
                wsState == WsConnectionState.failed) {
       offlineSync.setOnline(false);
     }
+  });
+
+  // ─── Bridge: P2pFileService → диалог приёма файла ──────────────────
+  // Пир хочет отправить файл напрямую: спрашиваем пользователя.
+  // Без UI (нет контекста) — отклоняем, отправитель уйдёт в fallback.
+  sl<P2pFileService>().incomingRequests.listen((req) {
+    final navigatorKey = AppRouter.router.configuration.navigatorKey;
+    final context = navigatorKey.currentContext;
+    if (context == null) {
+      sl<P2pFileService>().declineIncoming(req.transferId);
+      return;
+    }
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false, // решение осознанное, мимо не тапнешь
+      builder: (ctx) => AlertDialog(
+        title: const Text('Прямая передача файла'),
+        content: Text(
+          '${req.senderName} хочет отправить напрямую файл '
+          '«${req.fileName}» (${P2pFileService.formatSize(req.fileSize)}).\n\n'
+          'Файл пойдёт напрямую между устройствами (зашифрован), '
+          'сервер его не увидит.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              sl<P2pFileService>().declineIncoming(req.transferId);
+            },
+            child: const Text('Отклонить'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              sl<P2pFileService>().acceptIncoming(req.transferId);
+            },
+            child: const Text('Принять'),
+          ),
+        ],
+      ),
+    );
+  });
+
+  // ─── Bridge: P2pFileService → снекбар «файл получен» ───────────────
+  sl<P2pFileService>().completedTransfers.listen((file) {
+    final navigatorKey = AppRouter.router.configuration.navigatorKey;
+    final context = navigatorKey.currentContext;
+    if (context == null) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Файл «${file.fileName}» (${P2pFileService.formatSize(file.fileSize)}) '
+          'получен напрямую',
+        ),
+        duration: const Duration(seconds: 4),
+      ),
+    );
   });
 
   // ─── Bridge: WsClient → Incoming Call ─────────────────────────────
@@ -332,42 +426,45 @@ class AppCharoApp extends StatelessWidget {
         BlocProvider(create: (_) => sl<AuthBloc>()..add(AuthCheckRequested())),
         BlocProvider(create: (_) => sl<SettingsBloc>()..add(SettingsLoadRequested())),
       ],
-      child: BlocBuilder<SettingsBloc, SettingsState>(
-        builder: (context, settingsState) {
-          return MaterialApp.router(
-            title: 'ЧАРО',
-            debugShowCheckedModeBanner: false,
+        child: BlocBuilder<SettingsBloc, SettingsState>(
+          builder: (context, settingsState) {
+            // Акцент применяется ко всем темам; AMOLED — полностью чёрная
+            final accent = AppTheme.accentFromKey(settingsState.themeAccent);
+            final isAmoled = settingsState.themeMode == 'amoled';
+            return MaterialApp.router(
+              title: 'ЧАРО',
+              debugShowCheckedModeBanner: false,
 
-            // Тема
-            theme: AppTheme.light(),
-            darkTheme: AppTheme.dark(),
-            themeMode: _resolveThemeMode(settingsState.themeMode),
+              // Тема
+              theme: isAmoled ? AppTheme.amoled(accent) : AppTheme.light(accent),
+              darkTheme: isAmoled ? AppTheme.amoled(accent) : AppTheme.dark(accent),
+              themeMode: _resolveThemeMode(settingsState.themeMode),
 
-            // Локализация
-            locale: _resolveLocale(settingsState.language),
-            supportedLocales: AppConstants.supportedLocales,
-            localizationsDelegates: [
-              ...AppConstants.localizationDelegates,
-              CharoLocalizations.delegate,
-            ],
+              // Локализация
+              locale: _resolveLocale(settingsState.language),
+              supportedLocales: AppConstants.supportedLocales,
+              localizationsDelegates: [
+                ...AppConstants.localizationDelegates,
+                CharoLocalizations.delegate,
+              ],
 
-            // Навигация
-            routerConfig: AppRouter.router,
+              // Навигация
+              routerConfig: AppRouter.router,
 
-            // Производительность
-            builder: (context, child) {
-              return MediaQuery(
-                data: MediaQuery.of(context).copyWith(
-                  textScaler: TextScaler.linear(
-                    settingsState.textScale,
+              // Производительность
+              builder: (context, child) {
+                return MediaQuery(
+                  data: MediaQuery.of(context).copyWith(
+                    textScaler: TextScaler.linear(
+                      settingsState.textScale,
+                    ),
                   ),
-                ),
-                child: child ?? const SizedBox.shrink(),
-              );
-            },
-          );
-        },
-      ),
+                  child: child ?? const SizedBox.shrink(),
+                );
+              },
+            );
+          },
+        ),
     );
   }
 
@@ -388,6 +485,10 @@ class AppCharoApp extends StatelessWidget {
   Locale _resolveLocale(String language) {
     if (language == 'system') {
       return WidgetsBinding.instance.platformDispatcher.locale;
+    }
+    // Язык мог быть удалён из поддерживаемых — fallback на русский
+    if (!AppConstants.supportedLanguages.containsKey(language)) {
+      return const Locale('ru');
     }
     return Locale(language);
   }

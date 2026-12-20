@@ -46,6 +46,9 @@ class _LoginScreenState extends State<LoginScreen>
             'method': state.method,
           });
         }
+        if (state is AuthAuthenticated) {
+          context.go('/chats');
+        }
         if (state is AuthError) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -221,6 +224,14 @@ class _LoginScreenState extends State<LoginScreen>
                   label: 'Войти через VK',
                   onTap: () => context.read<AuthBloc>().add(
                         AuthOAuthRequested(provider: 'vk'),
+                      ),
+                ),
+                const SizedBox(height: 12),
+                _OAuthButton(
+                  icon: Icons.cloud_off_outlined,
+                  label: 'Автономный режим — без сервера',
+                  onTap: () => context.read<AuthBloc>().add(
+                        AuthAutonomousLoginRequested(),
                       ),
                 ),
                 const SizedBox(height: 32),
