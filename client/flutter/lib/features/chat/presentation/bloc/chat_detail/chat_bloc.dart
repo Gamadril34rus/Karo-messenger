@@ -10,6 +10,7 @@ import '../../../../../core/network/api_client.dart' show CharoApiException;
 import '../../../../../core/haptic/haptic_service.dart';
 import '../../../../../core/network/p2p_file_service.dart';
 import '../../../../../core/network/ws_client.dart';
+import '../../../../../core/services/autonomous_service.dart';
 import '../../../../../core/storage/local_db.dart';
 import '../../../../../core/utils/logger.dart';
 import '../../../../../shared/widgets/message_bubble.dart' show MessageStatus, Reaction;
@@ -334,6 +335,16 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
         ));
       }
 
+      // Автономный режим: локальная база — единственный источник
+      if (AutonomousService.active) {
+        emit(ChatDetailLoaded(
+          chatId: event.chatId,
+          chatTitle: localChat?.title ?? 'Чат',
+          messages: localMessages.map(_localMessageToItem).toList(),
+        ));
+        return;
+      }
+
       // Затем загружаем с сервера через repository
       final serverMessages = await _repository.getMessages(event.chatId);
 
@@ -384,10 +395,15 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
       return;
     }
 
-    // Обычная отправка через repository (WS message.send)
-    _repository.sendMessage(event.chatId, event.type, event.content);
+    // Обычная отправка через repository (WS message.send);
+    // в автономном режиме сообщение живёт только в локальной базе
+    if (AutonomousService.active) {
+      _sendAutonomous(event.chatId, event.type, event.content);
+    } else {
+      _repository.sendMessage(event.chatId, event.type, event.content);
+    }
 
-    // Оптимистичное обновление
+    // Оптимистичное обновление (в автономном режиме уже сохранено локально)
     final optimistic = MessageItem(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       chatId: event.chatId,
@@ -395,12 +411,34 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
       isMe: true,
       type: event.type,
       text: event.content,
-      status: MessageStatus.sending,
+      status: AutonomousService.active ? MessageStatus.sent : MessageStatus.sending,
       sentAt: DateTime.now(),
     );
 
     final updatedMessages = [...current.messages, optimistic];
     emit(current.copyWith(messages: updatedMessages, clearReply: true));
+  }
+
+  /// Автономная отправка: сохранить в локальную базу; в чате с ботом —
+  /// локальный ответ без сети.
+  Future<void> _sendAutonomous(String chatId, String type, String? content) async {
+    try {
+      await AutonomousService.saveMessage(_localDb,
+          chatId: chatId, senderId: 'me', type: type, content: content);
+
+      if (chatId == AutonomousService.botChatId && content != null) {
+        final reply = AutonomousService.botReplyTo(content);
+        await Future<void>.delayed(
+            Duration(milliseconds: 800 + reply.length * 12));
+        await AutonomousService.saveMessage(_localDb,
+            chatId: chatId, senderId: 'charo-bot', type: 'text', content: reply);
+        if (!isClosed) {
+          add(ChatDetailLoadRequested(chatId: chatId));
+        }
+      }
+    } catch (e) {
+      logger.e('Autonomous send error: $e');
+    }
   }
 
   Future<void> _onMessageDeleted(ChatDetailMessageDeleted event, Emitter<ChatDetailState> emit) async {

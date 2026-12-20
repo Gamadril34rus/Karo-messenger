@@ -6,7 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../../core/domain/charo_repository.dart';
 import '../../../../../core/network/api_client.dart' show CharoApiException;
 import '../../../../../core/network/ws_client.dart';
-import '../../../../../core/storage/local_db.dart';
+import '../../../../../core/services/autonomous_service.dart';
 import '../../../../../core/storage/local_db.dart';
 import '../../../../../core/utils/logger.dart';
 import '../../../data/chat_item.dart';
@@ -146,6 +146,15 @@ class ChatListBloc extends Bloc<ChatListEvent, ChatListState> {
         ));
       }
 
+      // Автономный режим: локальная база — единственный источник
+      if (AutonomousService.active) {
+        emit(ChatListLoaded(
+          chats: localChats.map(_localChatToItem).toList(),
+          showArchived: event.includeArchived,
+        ));
+        return;
+      }
+
       // Затем загружаем с сервера через repository
       final serverChats = await _repository.getChats(includeArchived: event.includeArchived);
 
@@ -168,7 +177,16 @@ class ChatListBloc extends Bloc<ChatListEvent, ChatListState> {
       }
     } catch (e) {
       logger.e('ChatList load error: $e');
-      emit(ChatListError(message: 'Не удалось загрузить чаты'));
+      // Сервер недоступен — показываем локальный кэш, если он есть
+      final cached = await _localDb.getAllChats();
+      if (cached.isNotEmpty) {
+        emit(ChatListLoaded(
+          chats: cached.map(_localChatToItem).toList(),
+          showArchived: event.includeArchived,
+        ));
+      } else {
+        emit(ChatListError(message: 'Не удалось загрузить чаты'));
+      }
     }
   }
 
