@@ -57,8 +57,10 @@ flutter pub get
 
 # Linux: tray_manager использует устаревший app_indicator — гасим -Werror
 # в макросе APPLY_STANDARD_SETTINGS корневого CMakeLists: он применяется
-# и к раннеру, и ко всем нативным плагинам
-if [ -f linux/CMakeLists.txt ]; then
+# и к раннеру, и ко всем нативным плагинам.
+# Только на Linux: sed там GNU (на macOS у BSD sed другой синтаксис -i,
+# и патч всё равно нужен лишь для Linux-сборки)
+if [ "$(uname -s)" = "Linux" ] && [ -f linux/CMakeLists.txt ]; then
   sed -i 's/target_compile_options(${TARGET} PRIVATE -Wall -Werror)/target_compile_options(${TARGET} PRIVATE -Wall -Werror -Wno-error=deprecated-declarations)/' linux/CMakeLists.txt
   echo 'patched linux/CMakeLists.txt (APPLY_STANDARD_SETTINGS: -Wno-error=deprecated-declarations)'
 fi
