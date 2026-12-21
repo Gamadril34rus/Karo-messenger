@@ -82,6 +82,15 @@ abstract class CharoRepository {
 
   Future<void> syncContacts(List<String> phones);
 
+  /// Кто из номеров телефонной книги уже в ЧАРО (только чтение).
+  Future<List<PhoneUser>> lookupPhones(List<String> phones);
+
+  /// Найти пользователя по номеру телефона (вместо пересылки ЧАРО-ID).
+  Future<List<PhoneUser>> findByPhone(String phone);
+
+  /// Опубликовать свой ЧАРО-ID (npub1…), чтобы друзья нашли вас по номеру.
+  Future<void> publishNostrNpub(String npub);
+
   Future<void> blockUser(String userId);
 
   Future<void> unblockUser(String userId);

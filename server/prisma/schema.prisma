@@ -29,6 +29,9 @@ model User {
   avatarUrl     String?      @map("avatar_url") @db.VarChar(512)
   passwordHash  String?      @map("password_hash")
   twoFactorSecret String?    @map("two_factor_secret")
+  // ЧАРО-ID (npub1…) для интернет-связи без сервера — публикуется
+  // по желанию, чтобы друзья нашли вас по номеру телефона
+  nostrNpub     String?      @unique @map("nostr_npub") @db.VarChar(64)
   isOnline      Boolean      @default(false) @map("is_online")
   lastSeen      DateTime?    @map("last_seen")
   language      String       @default("ru") @db.VarChar(10)

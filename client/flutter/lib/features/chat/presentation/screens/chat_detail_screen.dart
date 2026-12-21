@@ -54,6 +54,11 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
   /// Подписка на неудачные интернет-отправки (Nostr) — показываем отклик.
   StreamSubscription<String>? _nostrFailureSub;
 
+  /// Интернет-чат: собеседник печатает (эфемерные события Nostr).
+  bool _peerTyping = false;
+  Timer? _peerTypingTimer;
+  StreamSubscription<String>? _nostrTypingSub;
+
   @override
   void initState() {
     super.initState();
@@ -71,6 +76,16 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
         ),
       );
     });
+
+    // Интернет-чат: индикатор «печатает…» от собеседника
+    _nostrTypingSub = NostrService.instance.typing.listen((npub) {
+      if (!mounted || widget.chatId != 'nostr:$npub') return;
+      setState(() => _peerTyping = true);
+      _peerTypingTimer?.cancel();
+      _peerTypingTimer = Timer(const Duration(seconds: 4), () {
+        if (mounted) setState(() => _peerTyping = false);
+      });
+    });
   }
 
   @override
@@ -81,6 +96,8 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
     _typingTimer?.cancel();
     _recordingTimer?.cancel();
     _nostrFailureSub?.cancel();
+    _nostrTypingSub?.cancel();
+    _peerTypingTimer?.cancel();
     if (_isRecordingVoice) {
       VoiceMessageService.instance.cancelRecording();
     }
@@ -100,6 +117,10 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
     if (text.isNotEmpty && !_isTyping) {
       _isTyping = true;
       context.read<ChatDetailBloc>().add(ChatDetailTypingStarted(chatId: widget.chatId));
+    }
+    // Интернет-чат: собеседник видит «печатает…» (сам троттлится — раз в 3 с)
+    if (text.isNotEmpty && widget.chatId.startsWith('nostr:')) {
+      NostrService.instance.sendTyping(widget.chatId.substring(6));
     }
     _typingTimer?.cancel();
     _typingTimer = Timer(const Duration(seconds: 3), () {
@@ -215,7 +236,8 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
           // ─── Typing indicator ────────────────────────────────────
           BlocBuilder<ChatDetailBloc, ChatDetailState>(
             builder: (context, state) {
-              if (state is ChatDetailLoaded && state.typingUserId != null) {
+              if ((state is ChatDetailLoaded && state.typingUserId != null) ||
+                  _peerTyping) {
                 return Container(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                   decoration: BoxDecoration(

@@ -53,14 +53,22 @@ class NostrService {
   String? _pubHex;
   StreamSubscription<NostrEvent>? _sub;
 
+  /// Эфемерное событие «печатает» (kind 20004, NIP-16): не хранится
+  /// релеями, живёт только в реальном времени.
+  static const _typingKind = 20004;
+
   final _messages = StreamController<NostrDirectMessage>.broadcast();
   final _sendFailures = StreamController<String>.broadcast();
+  final _typing = StreamController<String>.broadcast();
 
   /// Входящие сообщения (E2EE расшифрованы).
   Stream<NostrDirectMessage> get messages => _messages.stream;
 
   /// Неудачные отправки (адрес собеседника как в chatId) — для отклика UI.
   Stream<String> get sendFailures => _sendFailures.stream;
+
+  /// Кто сейчас печатает (npub отправителя) — для индикатора в чате.
+  Stream<String> get typing => _typing.stream;
 
   /// Мой адрес (npub1…) — им делятся, чтобы вам написали.
   String get myNpub =>
@@ -99,10 +107,11 @@ class NostrService {
     _sub = client.events.listen(_onEvent);
     await client.connect();
 
-    // Входящие личные сообщения: kind 4, получатель — я
+    // Входящие личные сообщения: kind 4, получатель — я.
+    // Плюс эфемерные «печатает…» (kind 20004).
     client.subscribe([
       {
-        'kinds': [4],
+        'kinds': [4, _typingKind],
         '#p': [_pubHex],
         'limit': 50,
       }
@@ -110,7 +119,15 @@ class NostrService {
   }
 
   void _onEvent(NostrEvent event) {
-    if (event.kind != 4 || _priv == null) return;
+    if (_priv == null) return;
+    if (event.kind == _typingKind) {
+      // «Печатает…» от собеседника (эфемерное, не шифруется)
+      if (event.content == 't') {
+        _typing.add(b32.npubEncode(b32.hexToBytes(event.pubkey)));
+      }
+      return;
+    }
+    if (event.kind != 4) return;
     try {
       final text =
           nip04.nip04Decrypt(event.content, _priv!, b32.hexToBytes(event.pubkey));
@@ -155,6 +172,37 @@ class NostrService {
       logger.e('Nostr: отправка не удалась: $e');
       _sendFailures.add(npubOrHex.trim());
       return false;
+    }
+  }
+
+  /// Сообщить собеседнику «печатаю…» (эфемерное событие, не сохраняется).
+  /// Вызывается не чаще раза в 3 секунды — стримить каждый символ незачем.
+  DateTime _lastTypingSent = DateTime.fromMillisecondsSinceEpoch(0);
+
+  Future<void> sendTyping(String npubOrHex) async {
+    final now = DateTime.now();
+    if (now.difference(_lastTypingSent).inSeconds < 3) return;
+    _lastTypingSent = now;
+    final client = _client;
+    final priv = _priv;
+    if (client == null || priv == null || _pubHex == null) return;
+    try {
+      final peer = npubOrHex.trim().startsWith('npub1')
+          ? b32.npubDecode(npubOrHex.trim())
+          : b32.hexToBytes(npubOrHex.trim());
+      final event = NostrEvent(
+        id: '',
+        pubkey: _pubHex!,
+        createdAt: now.millisecondsSinceEpoch ~/ 1000,
+        kind: _typingKind,
+        tags: [
+          ['p', b32.bytesToHex(peer)]
+        ],
+        content: 't',
+      );
+      client.publish(event.signWith(priv));
+    } catch (_) {
+      // индикатор «печатает» — не критичная функция, молчим при сбое
     }
   }
 

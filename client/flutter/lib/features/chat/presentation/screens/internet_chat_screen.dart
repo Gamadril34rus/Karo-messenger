@@ -5,11 +5,14 @@ import 'package:drift/drift.dart' show Value;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../../../../core/domain/charo_repository.dart';
 import '../../../../core/nostr/nostr_service.dart';
+import '../../../../core/services/autonomous_service.dart';
 import '../../../../core/storage/local_db.dart' as db;
 import '../../../../core/theme/app_theme.dart';
 
@@ -54,6 +57,22 @@ class _InternetChatScreenState extends State<InternetChatScreen> {
       await NostrService.instance.start();
     } catch (_) {}
     if (mounted) setState(() => _starting = false);
+    _publishNpubIfLoggedIn();
+  }
+
+  /// Опубликовать свой ЧАРО-ID на своём сервере ЧАРО (если выполнен вход):
+  /// тогда друзья найдут вас по номеру телефона, и не нужно пересылать
+  /// ЧАРО-ID вручную. Не в автономном режиме и без аккаунта — тихо
+  /// пропускаем, это необязательное удобство.
+  Future<void> _publishNpubIfLoggedIn() async {
+    final npub = NostrService.instance.myNpub;
+    if (npub.isEmpty) return;
+    if (await AutonomousService.isActive()) return;
+    try {
+      await GetIt.I<CharoRepository>().publishNostrNpub(npub);
+    } catch (_) {
+      // нет входа / нет сервера — не страшно, QR и ручной обмен работают
+    }
   }
 
   @override

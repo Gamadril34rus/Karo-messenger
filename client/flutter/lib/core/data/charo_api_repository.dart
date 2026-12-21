@@ -323,6 +323,41 @@ class CharoApiRepository implements CharoRepository {
   }
 
   @override
+  Future<List<PhoneUser>> lookupPhones(List<String> phones) async {
+    final response = await _apiClient.post('/api/v1/contacts/lookup',
+        data: {'phones': phones});
+    return _parsePhoneUsers(response.asMap['users']);
+  }
+
+  @override
+  Future<List<PhoneUser>> findByPhone(String phone) async {
+    final response =
+        await _apiClient.get('/api/v1/users/by-phone?phone=${Uri.encodeComponent(phone)}');
+    return _parsePhoneUsers(response.asMap['users']);
+  }
+
+  static List<PhoneUser> _parsePhoneUsers(dynamic list) {
+    final users = list as List<dynamic>? ?? [];
+    return users.map((e) {
+      final j = e as Map<String, dynamic>;
+      return PhoneUser(
+        userId: j['id'] as String? ?? '',
+        displayName: j['displayName'] as String? ?? 'Без имени',
+        username: j['username'] as String? ?? '',
+        phone: j['phone'] as String? ?? '',
+        avatarUrl: j['avatarUrl'] as String?,
+        nostrNpub: j['nostrNpub'] as String?,
+        isOnline: j['isOnline'] as bool? ?? false,
+      );
+    }).toList();
+  }
+
+  @override
+  Future<void> publishNostrNpub(String npub) async {
+    await _apiClient.patch('/api/v1/users/me', data: {'nostr_npub': npub});
+  }
+
+  @override
   Future<void> blockUser(String userId) async {
     await _apiClient.post('/api/v1/contacts/block', data: {'userId': userId});
   }
