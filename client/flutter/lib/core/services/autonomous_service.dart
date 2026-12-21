@@ -3,6 +3,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../network/lan_direct.dart';
+import '../nostr/nostr_service.dart';
 import '../storage/local_db.dart' as db;
 import '../storage/secure_storage.dart';
 
@@ -87,6 +88,11 @@ class AutonomousService {
         userId: uid,
         displayName: 'ЧАРО-пользователь',
       );
+    } catch (_) {}
+
+    // Интернет-связь: публичные Nostr-релеи, свой сервер не нужен
+    try {
+      await NostrService.instance.start();
     } catch (_) {}
   }
 

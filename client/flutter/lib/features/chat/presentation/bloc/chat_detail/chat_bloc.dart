@@ -12,6 +12,7 @@ import '../../../../../core/haptic/haptic_service.dart';
 import '../../../../../core/network/p2p_file_service.dart';
 import '../../../../../core/network/ws_client.dart';
 import '../../../../../core/network/lan_direct.dart';
+import '../../../../../core/nostr/nostr_service.dart';
 import '../../../../../core/services/autonomous_service.dart';
 import '../../../../../core/storage/local_db.dart';
 import '../../../../../core/utils/logger.dart';
@@ -282,6 +283,7 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
   final E2EEKeyManager _e2ee;
   final HapticService _haptic;
   StreamSubscription<LanDirectMessage>? _lanSub;
+  StreamSubscription<NostrDirectMessage>? _nostrSub;
 
   ChatDetailBloc({
     required CharoRepository repository,
@@ -323,6 +325,9 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
 
     // Прямой режим: входящие сообщения от соседних устройств
     _lanSub = LanDirectTransport.instance.messages.listen(_onLanMessage);
+
+    // Интернет-связь: входящие через Nostr-релеи (без сервера)
+    _nostrSub = NostrService.instance.messages.listen(_onNostrMessage);
   }
 
   Future<void> _onLoadRequested(ChatDetailLoadRequested event, Emitter<ChatDetailState> emit) async {
@@ -443,6 +448,16 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
         return;
       }
 
+      // Интернет-связь: сообщение уходит через публичные Nostr-релеи
+      if (chatId.startsWith('nostr:')) {
+        final npub = chatId.substring(6);
+        final sent = await NostrService.instance.sendTo(npub, content ?? '');
+        if (!sent) {
+          logger.w('Nostr-отправка не удалась: $npub');
+        }
+        return;
+      }
+
       if (chatId == AutonomousService.botChatId && content != null) {
         final reply = AutonomousService.botReplyTo(content);
         await Future<void>.delayed(
@@ -476,9 +491,28 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
     }
   }
 
+  /// Входящее из интернета (Nostr): сохранить локально и, если чат
+  /// открыт, перезагрузить его.
+  Future<void> _onNostrMessage(NostrDirectMessage msg) async {
+    final chatId = 'nostr:${msg.fromNpub}';
+    try {
+      await AutonomousService.saveMessage(_localDb,
+          chatId: chatId, senderId: msg.fromNpub, type: 'text', content: msg.text);
+      final current = state;
+      if (!isClosed &&
+          current is ChatDetailLoaded &&
+          current.chatId == chatId) {
+        add(ChatDetailLoadRequested(chatId: chatId));
+      }
+    } catch (e) {
+      logger.e('Nostr incoming error: $e');
+    }
+  }
+
   @override
   Future<void> close() {
     _lanSub?.cancel();
+    _nostrSub?.cancel();
     return super.close();
   }
 
