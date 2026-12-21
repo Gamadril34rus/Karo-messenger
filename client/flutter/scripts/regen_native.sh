@@ -56,13 +56,11 @@ flutter create . --platforms=android,ios,macos,windows,linux \
 flutter pub get
 
 # Linux: tray_manager использует устаревший app_indicator — гасим -Werror
-if [ -f linux/runner/CMakeLists.txt ]; then
-  cat >> linux/runner/CMakeLists.txt <<'CMAKE'
-
-# Charo: tray_manager ссылается на deprecated app_indicator — не трактуем как ошибку
-target_compile_options(${BINARY_NAME} PRIVATE -Wno-error=deprecated-declarations)
-CMAKE
-  echo 'patched linux/runner/CMakeLists.txt (-Wno-error=deprecated-declarations)'
+# в макросе APPLY_STANDARD_SETTINGS корневого CMakeLists: он применяется
+# и к раннеру, и ко всем нативным плагинам
+if [ -f linux/CMakeLists.txt ]; then
+  sed -i 's/target_compile_options(${TARGET} PRIVATE -Wall -Werror)/target_compile_options(${TARGET} PRIVATE -Wall -Werror -Wno-error=deprecated-declarations)/' linux/CMakeLists.txt
+  echo 'patched linux/CMakeLists.txt (APPLY_STANDARD_SETTINGS: -Wno-error=deprecated-declarations)'
 fi
 
 echo "==> Regenerating drift code (local_db.g.dart) for the resolved drift version"
@@ -127,17 +125,25 @@ c = re.sub(
 app_gradle.write_text(c, **UTF8)
 print('patched android/app/build.gradle.kts')
 
-# ── 2. Android: INTERNET в release-манифесте ──────────────────────────────
+# ── 2. Android: сеть + multicast (прямой режим) ────────────────────────────
 manifest = flutter_dir / 'android' / 'app' / 'src' / 'main' / 'AndroidManifest.xml'
 m = manifest.read_text(**UTF8)
+perms = []
 if 'android.permission.INTERNET' not in m:
+    perms.append('<uses-permission android:name="android.permission.INTERNET" />')
+if 'android.permission.ACCESS_WIFI_STATE' not in m:
+    perms.append('<uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />')
+if 'android.permission.CHANGE_WIFI_MULTICAST_STATE' not in m:
+    # Прямой режим: приём UDP-broadcast для поиска устройств рядом
+    perms.append('<uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />')
+if perms:
     m = m.replace(
         '<application',
-        '<uses-permission android:name="android.permission.INTERNET" />\n    <application',
+        '\n'.join(perms) + '\n    <application',
         1,
     )
     manifest.write_text(m, **UTF8)
-    print('patched AndroidManifest.xml (INTERNET)')
+    print('patched AndroidManifest.xml (INTERNET/WiFi/multicast)')
 
 # ── 3. iOS: usage descriptions + отключение подписи для CI ────────────────
 plist = flutter_dir / 'ios' / 'Runner' / 'Info.plist'
@@ -149,6 +155,8 @@ if plist.exists():
         'NSPhotoLibraryAddUsageDescription': 'ЧАРО сохраняет изображения в вашу фототеку.',
         'NSMicrophoneUsageDescription': 'ЧАРО использует микрофон для голосовых сообщений и звонков.',
         'NSLocationWhenInUseUsageDescription': 'ЧАРО использует геолокацию для функции «Рядом».',
+        # Прямой режим: обмен сообщениями с устройствами в локальной сети
+        'NSLocalNetworkUsageDescription': 'ЧАРО находит устройства поблизости и обменивается сообщениями напрямую, без сервера.',
     }
     inject = ''.join(
         f'\t<key>{k}</key>\n\t<string>{v}</string>\n'

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../shared/widgets/charo_widgets.dart';
+import '../../../../shared/widgets/phone_field.dart';
 import '../bloc/auth_bloc.dart';
 
 /// Экран регистрации нового пользователя
@@ -20,7 +21,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _formKey = GlobalKey<FormState>();
   final _usernameController = TextEditingController();
   final _displayNameController = TextEditingController();
-  final _phoneController = TextEditingController();
+  final _phoneFieldKey = GlobalKey<PhoneFieldState>();
   final _emailController = TextEditingController();
   bool _usePhone = true;
   bool _consentGiven = false;
@@ -31,7 +32,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
   void dispose() {
     _usernameController.dispose();
     _displayNameController.dispose();
-    _phoneController.dispose();
     _emailController.dispose();
     super.dispose();
   }
@@ -142,16 +142,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
                 // Телефон или email
                 if (_usePhone)
-                  TextFormField(
-                    controller: _phoneController,
-                    keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(
-                      hintText: '+7 (999) 123-45-67',
-                      prefixIcon: Icon(Icons.phone_outlined),
-                    ),
-                    validator: (v) =>
-                        (v == null || v.isEmpty) ? 'Введите номер телефона' : null,
-                  )
+                  PhoneField(key: _phoneFieldKey)
                 else
                   TextFormField(
                     controller: _emailController,
@@ -234,10 +225,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   void _onRegister() {
     if (!_formKey.currentState!.validate()) return;
+    final phone = _phoneFieldKey.currentState?.fullNumber;
+    if (_usePhone && (phone == null || phone.length <= 4)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Введите номер телефона')),
+      );
+      return;
+    }
     context.read<AuthBloc>().add(AuthRegisterRequested(
           username: _usernameController.text.trim(),
           displayName: _displayNameController.text.trim(),
-          phone: _usePhone ? _phoneController.text.trim() : null,
+          phone: _usePhone ? phone : null,
           email: !_usePhone ? _emailController.text.trim() : null,
           consentGiven: _consentGiven,
           ageConfirmed: _ageConfirmed,

@@ -264,6 +264,10 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       // Автономный режим: маркерный токен — серверные вызовы не нужны
       if (token == AutonomousService.localToken) {
         AutonomousService.active = true;
+        final uid = await _secureStorage.getUserId();
+        if (uid != null && uid.isNotEmpty) {
+          AutonomousService.setLocalUserId(uid);
+        }
         emit(AuthAuthenticated(
           userId: AutonomousService.localUserId,
           username: 'me',

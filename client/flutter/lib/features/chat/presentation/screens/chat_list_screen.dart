@@ -99,6 +99,11 @@ class _ChatListScreenState extends State<ChatListScreen> {
             ? []
             : [
                 IconButton(
+                  icon: const Icon(Icons.wifi_tethering),
+                  tooltip: 'Люди рядом — напрямую, без сервера',
+                  onPressed: () => context.go('/direct'),
+                ),
+                IconButton(
                   icon: const Icon(Icons.search),
                   tooltip: 'Поиск',
                   onPressed: () => context.go('/search'),

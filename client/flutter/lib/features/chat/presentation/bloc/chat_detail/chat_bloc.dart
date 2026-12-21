@@ -1,4 +1,5 @@
 // © 2024-2026 Бутаев Алексей Юрьевич. All rights reserved. PROPRIETARY AND CONFIDENTIAL.
+import 'dart:async';
 import 'dart:convert';
 import 'package:drift/drift.dart' show Value;
 import 'package:equatable/equatable.dart';
@@ -10,6 +11,7 @@ import '../../../../../core/network/api_client.dart' show CharoApiException;
 import '../../../../../core/haptic/haptic_service.dart';
 import '../../../../../core/network/p2p_file_service.dart';
 import '../../../../../core/network/ws_client.dart';
+import '../../../../../core/network/lan_direct.dart';
 import '../../../../../core/services/autonomous_service.dart';
 import '../../../../../core/storage/local_db.dart';
 import '../../../../../core/utils/logger.dart';
@@ -279,6 +281,7 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
   final AppDatabase _localDb;
   final E2EEKeyManager _e2ee;
   final HapticService _haptic;
+  StreamSubscription<LanDirectMessage>? _lanSub;
 
   ChatDetailBloc({
     required CharoRepository repository,
@@ -317,6 +320,9 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
     on<ChatDetailReactionSent>(_onReactionSent);
 
     _wsClient.messages.listen(_onWsEvent);
+
+    // Прямой режим: входящие сообщения от соседних устройств
+    _lanSub = LanDirectTransport.instance.messages.listen(_onLanMessage);
   }
 
   Future<void> _onLoadRequested(ChatDetailLoadRequested event, Emitter<ChatDetailState> emit) async {
@@ -426,6 +432,17 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
       await AutonomousService.saveMessage(_localDb,
           chatId: chatId, senderId: 'me', type: type, content: content);
 
+      // Прямой режим: сообщение уходит соседнему устройству напрямую (TCP)
+      if (chatId.startsWith('lan:')) {
+        final peerId = chatId.substring(4);
+        final sent =
+            await LanDirectTransport.instance.sendTo(peerId, content ?? '');
+        if (!sent) {
+          logger.w('Прямая отправка не удалась — устройство недоступно: $peerId');
+        }
+        return;
+      }
+
       if (chatId == AutonomousService.botChatId && content != null) {
         final reply = AutonomousService.botReplyTo(content);
         await Future<void>.delayed(
@@ -439,6 +456,30 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
     } catch (e) {
       logger.e('Autonomous send error: $e');
     }
+  }
+
+  /// Входящее сообщение прямого режима: сохранить локально и, если чат
+  /// открыт, перезагрузить его.
+  Future<void> _onLanMessage(LanDirectMessage msg) async {
+    final chatId = 'lan:${msg.fromId}';
+    try {
+      await AutonomousService.saveMessage(_localDb,
+          chatId: chatId, senderId: msg.fromId, type: 'text', content: msg.text);
+      final current = state;
+      if (!isClosed &&
+          current is ChatDetailLoaded &&
+          current.chatId == chatId) {
+        add(ChatDetailLoadRequested(chatId: chatId));
+      }
+    } catch (e) {
+      logger.e('LAN incoming error: $e');
+    }
+  }
+
+  @override
+  Future<void> close() {
+    _lanSub?.cancel();
+    return super.close();
   }
 
   Future<void> _onMessageDeleted(ChatDetailMessageDeleted event, Emitter<ChatDetailState> emit) async {
