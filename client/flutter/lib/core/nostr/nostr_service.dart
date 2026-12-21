@@ -54,9 +54,13 @@ class NostrService {
   StreamSubscription<NostrEvent>? _sub;
 
   final _messages = StreamController<NostrDirectMessage>.broadcast();
+  final _sendFailures = StreamController<String>.broadcast();
 
   /// Входящие сообщения (E2EE расшифрованы).
   Stream<NostrDirectMessage> get messages => _messages.stream;
+
+  /// Неудачные отправки (адрес собеседника как в chatId) — для отклика UI.
+  Stream<String> get sendFailures => _sendFailures.stream;
 
   /// Мой адрес (npub1…) — им делятся, чтобы вам написали.
   String get myNpub =>
@@ -67,6 +71,13 @@ class NostrService {
 
   /// Подключено ли хоть к одному релею.
   bool get isReady => _client != null && _pubHex != null;
+
+  /// Число подключённых релеев (индикатор качества связи).
+  int get connectedRelays =>
+      _client?.relays.where((r) => r.isConnected).length ?? 0;
+
+  /// Всего релеев в списке.
+  int get totalRelays => kNostrRelays.length;
 
   /// Запустить сервис: загрузить/создать ключи, подключиться к релеям,
   /// подписаться на входящие сообщения.
@@ -136,9 +147,13 @@ class NostrService {
         content: content,
       );
       final accepted = await client.publish(event.signWith(priv));
+      if (accepted == 0) {
+        _sendFailures.add(npubOrHex.trim());
+      }
       return accepted > 0;
     } catch (e) {
       logger.e('Nostr: отправка не удалась: $e');
+      _sendFailures.add(npubOrHex.trim());
       return false;
     }
   }

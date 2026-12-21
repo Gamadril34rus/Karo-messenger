@@ -12,6 +12,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/domain/charo_repository.dart';
 import '../../../../core/network/p2p_file_service.dart';
+import '../../../../core/nostr/nostr_service.dart';
 import '../../../../core/services/reactions_service.dart';
 import '../../../../core/services/transcription_service.dart';
 import '../../../../core/services/tts_service.dart';
@@ -50,11 +51,26 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
   String? _peerId;
   bool _peerIdResolved = false;
 
+  /// Подписка на неудачные интернет-отправки (Nostr) — показываем отклик.
+  StreamSubscription<String>? _nostrFailureSub;
+
   @override
   void initState() {
     super.initState();
     context.read<ChatDetailBloc>().add(ChatDetailLoadRequested(chatId: widget.chatId));
     _scrollController.addListener(_onScroll);
+
+    // Интернет-чат: если релеи не приняли сообщение — сообщаем пользователю
+    _nostrFailureSub = NostrService.instance.sendFailures.listen((npub) {
+      if (!mounted || widget.chatId != 'nostr:$npub') return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              'Не удалось отправить — нет связи с релеями. Сообщение сохранено, попробуйте позже.'),
+          duration: Duration(seconds: 4),
+        ),
+      );
+    });
   }
 
   @override
@@ -64,6 +80,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
     _inputFocusNode.dispose();
     _typingTimer?.cancel();
     _recordingTimer?.cancel();
+    _nostrFailureSub?.cancel();
     if (_isRecordingVoice) {
       VoiceMessageService.instance.cancelRecording();
     }

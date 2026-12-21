@@ -55,6 +55,15 @@ flutter create . --platforms=android,ios,macos,windows,linux \
   --org com.charo --project-name charo_messenger
 flutter pub get
 
+# iOS: QR-сканеру (mobile_scanner) нужно описание использования камеры,
+# иначе приложение падает при открытии камеры. Ключ добавляем в Info.plist
+# (PlistBuddy есть только на macOS-раннерах — там и собирается iOS)
+if [ -f ios/Runner/Info.plist ] && command -v /usr/libexec/PlistBuddy >/dev/null; then
+  /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string Требуется для сканирования QR-кода собеседника (ЧАРО-ID)" ios/Runner/Info.plist 2>/dev/null \
+    || /usr/libexec/PlistBuddy -c "Set :NSCameraUsageDescription Требуется для сканирования QR-кода собеседника (ЧАРО-ID)" ios/Runner/Info.plist
+  echo 'patched ios/Runner/Info.plist (NSCameraUsageDescription)'
+fi
+
 # Linux: tray_manager использует устаревший app_indicator — гасим -Werror
 # в макросе APPLY_STANDARD_SETTINGS корневого CMakeLists: он применяется
 # и к раннеру, и ко всем нативным плагинам.
