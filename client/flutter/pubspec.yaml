@@ -146,6 +146,10 @@ flutter:
     - assets/stickers/charo_love/
     - assets/stickers/charo_retro/
     - assets/stickers/charo_food_ru/
+    - assets/stickers/charo_utya/
+    - assets/stickers/charo_cat_meme/
+    - assets/stickers/charo_memes/
+    - assets/stickers/charo_panda/
     - assets/sounds/
     - lib/i18n/
 

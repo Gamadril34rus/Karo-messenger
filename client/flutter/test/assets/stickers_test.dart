@@ -3,8 +3,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// Стикеры: 15 наборов, всего ровно 300 PNG, в каждом наборе достаточно
-/// стикеров для полноценной переписки.
+/// Стикеры: 19 наборов, всего ровно 400 PNG (15 классических + 4
+/// рисованных: Утя ЧАРО, Кот-Мемолог, Мемы ЧАРО, Пандочка).
 void main() {
   final root = Directory('assets/stickers');
 
@@ -16,12 +16,12 @@ void main() {
     final total = root.listSync().whereType<Directory>().expand((d) {
       return d.listSync().whereType<File>();
     }).where((f) => f.path.endsWith('.png')).length;
-    expect(total, 300, reason: 'в наборе ровно 300 стикеров');
+    expect(total, 400, reason: 'в наборе ровно 400 стикеров');
   });
 
   test('стикеры: в каждом наборе от 17 до 25 стикеров', () {
     final dirs = root.listSync().whereType<Directory>().toList();
-    expect(dirs.length, greaterThanOrEqualTo(14));
+    expect(dirs.length, greaterThanOrEqualTo(19));
     for (final d in dirs) {
       final count = d
           .listSync()

@@ -6,6 +6,8 @@ analyzer:
     - "**/*.g.dart"
     - "**/*.freezed.dart"
     - "**/*.config.dart"
+    - build/**
+    - web/**
   errors:
     invalid_annotation_target: ignore
   language:
