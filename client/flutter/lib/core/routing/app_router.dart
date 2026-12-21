@@ -16,6 +16,7 @@ import '../../features/chat/presentation/bloc/chat_detail/chat_bloc.dart' show C
 import '../../features/chat/presentation/bloc/chat_list/chat_bloc.dart' show ChatListBloc;
 import '../../features/chat/presentation/screens/chat_list_screen.dart';
 import '../../features/chat/presentation/screens/chat_detail_screen.dart';
+import '../../features/chat/presentation/screens/nearby_peers_screen.dart';
 import '../../features/calls/presentation/bloc/calls_bloc.dart' show CallsBloc;
 import '../../features/calls/presentation/screens/calls_screen.dart';
 import '../../features/calls/presentation/screens/active_call_screen.dart';
@@ -143,6 +144,13 @@ class AppRouter {
           create: (_) => GetIt.instance<ChatDetailBloc>(),
           child: ChatDetailScreen(chatId: state.pathParameters['id']!),
         ),
+      ),
+
+      // ── Прямой режим: люди рядом (без сервера) ──────────────
+      GoRoute(
+        path: '/direct',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const NearbyPeersScreen(),
       ),
 
       // ── Profile ─────────────────────────────────────────────

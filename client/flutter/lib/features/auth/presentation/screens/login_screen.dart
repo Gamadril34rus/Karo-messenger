@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../shared/widgets/phone_field.dart';
 import '../bloc/auth_bloc.dart';
 
 /// Экран входа — телефон / email / OAuth
@@ -18,7 +19,7 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
-  final _phoneController = TextEditingController();
+  final _phoneFieldKey = GlobalKey<PhoneFieldState>();
   final _emailController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
 
@@ -31,7 +32,6 @@ class _LoginScreenState extends State<LoginScreen>
   @override
   void dispose() {
     _tabController.dispose();
-    _phoneController.dispose();
     _emailController.dispose();
     super.dispose();
   }
@@ -130,16 +130,10 @@ class _LoginScreenState extends State<LoginScreen>
                     child: TabBarView(
                       controller: _tabController,
                       children: [
-                        // Телефон
-                        TextFormField(
-                          controller: _phoneController,
-                          keyboardType: TextInputType.phone,
-                          decoration: const InputDecoration(
-                            hintText: '+7 (999) 123-45-67',
-                            prefixIcon: Icon(Icons.phone_outlined),
-                          ),
-                          validator: (v) =>
-                              (v == null || v.isEmpty) ? 'Введите номер' : null,
+                        // Телефон: код страны подставляется автоматически
+                        PhoneField(
+                          key: _phoneFieldKey,
+                          onSubmitted: (_) => _onLogin(),
                         ),
 
                         // Email
@@ -260,8 +254,14 @@ class _LoginScreenState extends State<LoginScreen>
     if (!_formKey.currentState!.validate()) return;
 
     final isPhone = _tabController.index == 0;
+    if (isPhone && (_phoneFieldKey.currentState?.isEmpty ?? true)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Введите номер телефона')),
+      );
+      return;
+    }
     final identifier = isPhone
-        ? _phoneController.text.trim()
+        ? (_phoneFieldKey.currentState?.fullNumber ?? '')
         : _emailController.text.trim();
 
     context.read<AuthBloc>().add(

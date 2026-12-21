@@ -2,6 +2,7 @@
 import 'package:drift/drift.dart' show Value;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../network/lan_direct.dart';
 import '../storage/local_db.dart' as db;
 import '../storage/secure_storage.dart';
 
@@ -17,8 +18,15 @@ class AutonomousService {
   /// Маркерный токен локальной сессии (сервер его никогда не валиден).
   static const String localToken = 'autonomous-local-session';
 
-  /// ID локального пользователя (владелец устройства).
-  static const String localUserId = 'local-user';
+  /// ID локального пользователя. Генерируется один раз на устройство —
+  /// уникален, чтобы устройства в прямом режиме различали друг друга.
+  static String? _localUserId;
+
+  /// ID текущего устройства (или заглушка до первого входа).
+  static String get localUserId => _localUserId ?? 'local-user';
+
+  /// Установить ID устройства (при восстановлении автономной сессии).
+  static void setLocalUserId(String uid) => _localUserId = uid;
 
   /// Демо-чат с ботом — отвечает локально, без сети.
   static const String botChatId = 'chat-bot';
@@ -56,14 +64,30 @@ class AutonomousService {
     SecureStorageHelper storage,
     db.AppDatabase localDb,
   ) async {
+    // Уникальный ID устройства: генерируем один раз и храним
+    final existing = await storage.getUserId();
+    final uid = (existing == null || existing.isEmpty || existing == 'local-user')
+        ? 'u${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}'
+        : existing;
+    _localUserId = uid;
+
     await storage.setAccessToken(localToken);
-    await storage.setUserId(localUserId);
+    await storage.setUserId(uid);
     active = true;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool('autonomous_mode', true);
     } catch (_) {}
     await seedDemoData(localDb);
+
+    // Прямой режим: ищем устройства рядом (нативные платформы;
+    // на вебе транспорт — заглушка и бездействует)
+    try {
+      await LanDirectTransport.instance.start(
+        userId: uid,
+        displayName: 'ЧАРО-пользователь',
+      );
+    } catch (_) {}
   }
 
   // ─── Демо-данные ─────────────────────────────────────────────────
