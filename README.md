@@ -43,6 +43,10 @@ Flutter-мессенджер в духе Telegram: P2P-передача файл
 |:---:|:---:|:---:|:---:|
 | ![Заставка](docs/screenshots/00_splash.png) | ![Вход](docs/screenshots/17_login_ru.png) | ![Страны](docs/screenshots/16_country_picker.png) | ![Люди рядом](docs/screenshots/18_nearby.png) |
 
+| Интернет-связь: мой ЧАРО-ID | Чат через интернет |
+|:---:|:---:|
+| ![Интернет](docs/screenshots/19_internet.png) | ![Чат](docs/screenshots/20_nostr_chat.png) |
+
 | Экран входа | Чаты в AMOLED |
 |:---:|:---:|
 | ![Вход](docs/screenshots/01_login.png) | ![AMOLED](docs/screenshots/08_chats_amoled.png) |
