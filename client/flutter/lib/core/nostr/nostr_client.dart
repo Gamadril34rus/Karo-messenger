@@ -1,0 +1,190 @@
+// © 2024-2026 Бутаев Алексей Юрьевич. All rights reserved. PROPRIETARY AND CONFIDENTIAL.
+// Релейный клиент Nostr: WebSocket к публичным релеям (NIP-01).
+// Несколько релеев для надёжности, отказ одного не роняет связь.
+
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:web_socket_channel/web_socket_channel.dart';
+
+import '../utils/logger.dart';
+import 'nostr_event.dart';
+
+/// Один релей.
+class NostrRelay {
+  final String url;
+  WebSocketChannel? _ws;
+  StreamSubscription? _sub;
+  Timer? _reconnect;
+  bool _closedByUser = false;
+
+  /// Калбэк на каждый кадр релея: [cmd, ...payload].
+  void Function(List<dynamic> frame)? onFrame;
+
+  NostrRelay(this.url);
+
+  bool get isConnected => _ws != null && _sub != null;
+
+  Future<void> connect() async {
+    if (isConnected) return;
+    _closedByUser = false;
+    final ws = WebSocketChannel.connect(Uri.parse(url));
+    await ws.ready.timeout(const Duration(seconds: 8));
+    _ws = ws;
+    _sub = ws.stream.listen(
+      (data) => _handle(data),
+      onDone: () => _scheduleReconnect(),
+      onError: (Object e) {
+        logger.w('Nostr relay $url: $e');
+        _scheduleReconnect();
+      },
+    );
+  }
+
+  void _handle(dynamic data) {
+    try {
+      final frame = jsonDecode(data as String);
+      if (frame is List && frame.isNotEmpty) {
+        onFrame?.call(frame);
+      }
+    } catch (e) {
+      logger.w('Nostr relay $url: битый кадр: $e');
+    }
+  }
+
+  void send(List<dynamic> message) {
+    final ws = _ws;
+    if (ws == null) return;
+    try {
+      ws.sink.add(jsonEncode(message));
+    } catch (e) {
+      logger.w('Nostr relay $url: отправка не удалась: $e');
+    }
+  }
+
+  void _scheduleReconnect() {
+    _ws = null;
+    _sub?.cancel();
+    _sub = null;
+    if (_closedByUser) return;
+    _reconnect?.cancel();
+    _reconnect = Timer(const Duration(seconds: 5), () async {
+      try {
+        await connect();
+        onFrame?.call(['_reconnected', url]);
+      } catch (_) {
+        _scheduleReconnect();
+      }
+    });
+  }
+
+  Future<void> close() async {
+    _closedByUser = true;
+    _reconnect?.cancel();
+    await _sub?.cancel();
+    await _ws?.sink.close();
+    _ws = null;
+  }
+}
+
+/// Набор релеев: подключение, подписки, публикация.
+class NostrClient {
+  final List<NostrRelay> relays;
+  final _events = StreamController<NostrEvent>.broadcast();
+  final Set<String> _seenEventIds = {};
+  final Map<String, List<Map<String, dynamic>>> _subscriptions = {};
+  final Map<String, Completer<void>> _pendingOk = {};
+  int _subCounter = 0;
+
+  NostrClient(List<String> urls)
+      : relays = [for (final u in urls) NostrRelay(u)];
+
+  Stream<NostrEvent> get events => _events.stream;
+
+  /// Подключиться ко всем релеям; упавшие попробуют переподключиться сами.
+  Future<void> connect() async {
+    for (final r in relays) {
+      r.onFrame = _onRelayFrame;
+      try {
+        await r.connect();
+      } catch (e) {
+        logger.w('Nostr: релей ${r.url} недоступен: $e');
+      }
+    }
+  }
+
+  void _onRelayFrame(List<dynamic> frame) {
+    final cmd = frame[0] as String;
+    switch (cmd) {
+      case 'EVENT':
+        if (frame.length > 2 && frame[2] is Map) {
+          final id = frame[2]['id'] as String?;
+          if (id == null || _seenEventIds.contains(id)) return;
+          _seenEventIds.add(id);
+          try {
+            _events.add(NostrEvent.fromJson(frame[2] as Map<String, dynamic>));
+          } catch (_) {}
+        }
+        break;
+      case 'OK':
+        // ["OK", <event_id>, <accepted>, <msg>]
+        if (frame.length > 2 && frame[2] == true) {
+          _pendingOk[frame[1] as String]?.complete();
+        }
+        break;
+      case '_reconnected':
+        // релей ожил — возобновляем все подписки
+        _subscriptions.forEach((subId, filters) => _sendReq(
+            relays.firstWhere((r) => r.url == frame[1],
+                orElse: () => relays.first),
+            subId,
+            filters));
+        break;
+      default:
+        break;
+    }
+  }
+
+  void _sendReq(NostrRelay r, String subId, List<Map<String, dynamic>> filters) {
+    r.send(['REQ', subId, ...filters]);
+  }
+
+  /// Подписаться на события (все релеи). Возвращает id подписки.
+  String subscribe(List<Map<String, dynamic>> filters) {
+    final subId = 'charo${_subCounter++}';
+    _subscriptions[subId] = filters;
+    for (final r in relays) {
+      if (r.isConnected) _sendReq(r, subId, filters);
+    }
+    return subId;
+  }
+
+  /// Опубликовать событие на всех подключённых релеях.
+  /// Возвращает число релеев, подтвердивших приём (OK).
+  Future<int> publish(Map<String, dynamic> event,
+      {Duration timeout = const Duration(seconds: 5)}) async {
+    final id = event['id'] as String;
+    final completer = Completer<void>();
+    _pendingOk[id] = completer;
+    var sent = 0;
+    for (final r in relays) {
+      if (r.isConnected) {
+        r.send(['EVENT', event]);
+        sent++;
+      }
+    }
+    try {
+      await completer.future.timeout(timeout);
+    } catch (_) {
+      // подтверждения не дождались — событие всё равно уходит в релей
+    }
+    _pendingOk.remove(id);
+    return sent;
+  }
+
+  Future<void> close() async {
+    for (final r in relays) {
+      await r.close();
+    }
+  }
+}

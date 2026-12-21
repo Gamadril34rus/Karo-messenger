@@ -17,6 +17,7 @@ import '../../features/chat/presentation/bloc/chat_list/chat_bloc.dart' show Cha
 import '../../features/chat/presentation/screens/chat_list_screen.dart';
 import '../../features/chat/presentation/screens/chat_detail_screen.dart';
 import '../../features/chat/presentation/screens/nearby_peers_screen.dart';
+import '../../features/chat/presentation/screens/internet_chat_screen.dart';
 import '../../features/calls/presentation/bloc/calls_bloc.dart' show CallsBloc;
 import '../../features/calls/presentation/screens/calls_screen.dart';
 import '../../features/calls/presentation/screens/active_call_screen.dart';
@@ -151,6 +152,13 @@ class AppRouter {
         path: '/direct',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (context, state) => const NearbyPeersScreen(),
+      ),
+
+      // ── Интернет-связь через Nostr-релеи (без сервера) ────────
+      GoRoute(
+        path: '/internet',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const InternetChatScreen(),
       ),
 
       // ── Profile ─────────────────────────────────────────────

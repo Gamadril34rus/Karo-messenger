@@ -51,6 +51,20 @@ class SecureStorageHelper {
     await _storage.write(key: _userIdKey, value: id);
   }
 
+  // ─── Nostr (интернет-связь без сервера) ─────────────────────────
+  Future<String?> getNostrPrivKey() async {
+    try {
+      return await _storage.read(key: 'nostr_privkey');
+    } catch (e) {
+      logger.e('SecureStorage: failed to read nostr key: $e');
+      return null;
+    }
+  }
+
+  Future<void> setNostrPrivKey(String hex) async {
+    await _storage.write(key: 'nostr_privkey', value: hex);
+  }
+
   // ─── Proxy (anti-block) ─────────────────────────────────────────
 
   /// Пароль прокси-сервера (SOCKS5/HTTP auth). Хранится в keychain/
