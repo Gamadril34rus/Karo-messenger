@@ -7,7 +7,10 @@
 // Позволяет переписываться через интернет с любым городом/страной.
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
+
+import 'package:pointycastle/export.dart';
 
 import '../storage/secure_storage.dart';
 import '../utils/logger.dart';
@@ -206,7 +209,7 @@ class NostrService {
     }
   }
 
-  /// Остановить сервис (при выходе из автономного режима).
+  /// Остановить сервис (при выходе из аккаунта).
   Future<void> stop() async {
     await _sub?.cancel();
     _sub = null;
@@ -214,4 +217,91 @@ class NostrService {
     _client = null;
     _pubHex = null;
   }
+
+  // ── Каталог телефонов «кто уже в ЧАРО» ───────────────────────────
+  // Сервера нет, поэтому каталог живёт на тех же Nostr-релеях:
+  // каждый пользователь публикует заменяемое событие kind 10005 с тегом
+  // t = хеш своего номера. Кто-то ищет человека по номеру — запрашивает
+  // события по этому тегу и получает публичный ключ автора. Номер в
+  // открытом виде не светится: только sha256 от нормализованных цифр
+  // с доменным префиксом (защита от тривиального перебора).
+
+  static const _phoneDirKind = 10005;
+
+  /// Хеш номера телефона для каталога (E.164-цифры + доменный префикс).
+  static String phoneHash(String phone) {
+    final digits = phone.replaceAll(RegExp(r'\D'), '');
+    final bytes =
+        SHA256Digest().process(Uint8List.fromList(utf8.encode('charo:dir:v1:$digits')));
+    return bytes
+        .map((x) => x.toRadixString(16).padLeft(2, '0'))
+        .join();
+  }
+
+  /// Опубликовать свой номер в каталоге: по нему вас найдут знакомые.
+  /// Заменяемое событие (тег d) — новый каталог затирает старый.
+  Future<void> publishPhoneDirectory(String phone, {String name = ''}) async {
+    final client = _client;
+    final priv = _priv;
+    if (client == null || priv == null || _pubHex == null) return;
+    if (phone.replaceAll(RegExp(r'\D'), '').length < 8) return;
+    try {
+      final event = NostrEvent(
+        id: '',
+        pubkey: _pubHex!,
+        createdAt: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        kind: _phoneDirKind,
+        tags: [
+          ['t', phoneHash(phone)],
+          ['d', 'charo-phone-dir'],
+        ],
+        content: name,
+      );
+      await client.publish(event.signWith(priv));
+    } catch (e) {
+      logger.w('Nostr: публикация каталога не удалась: $e');
+    }
+  }
+
+  /// Найти пользователя ЧАРО по номеру телефона через каталог.
+  /// Ждём ответа релеев до [timeout]; null — не нашли (можно звать).
+  Future<NostrDirectoryEntry?> lookupPhone(String phone,
+      {Duration timeout = const Duration(seconds: 4)}) async {
+    final client = _client;
+    if (client == null) return null;
+    final hash = phoneHash(phone);
+    final subId = client.subscribe([
+      {
+        'kinds': [_phoneDirKind],
+        '#t': [hash],
+        'limit': 5,
+      }
+    ]);
+    try {
+      final event = await client.events
+          .where((e) =>
+              e.kind == _phoneDirKind &&
+              e.tags.any((t) => t.length > 1 && t[0] == 't' && t[1] == hash))
+          .first
+          .timeout(timeout);
+      return NostrDirectoryEntry(
+        npub: b32.npubEncode(b32.hexToBytes(event.pubkey)),
+        name: event.content,
+      );
+    } on TimeoutException {
+      return null;
+    } catch (_) {
+      return null;
+    } finally {
+      client.unsubscribe(subId);
+    }
+  }
+}
+
+/// Найденный по номеру пользователь каталога ЧАРО.
+class NostrDirectoryEntry {
+  final String npub;
+  final String name;
+
+  const NostrDirectoryEntry({required this.npub, required this.name});
 }

@@ -8,7 +8,7 @@ class AppConstants {
 
   // ─── Приложение ───────────────────────────────────────────────
   static const String appName = 'ЧАРО';
-  static const String appVersion = '1.7.0';
+  static const String appVersion = '1.8.0';
   static const int appBuildNumber = 1;
 
   // ─── API ──────────────────────────────────────────────────────

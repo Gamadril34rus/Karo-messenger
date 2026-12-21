@@ -16,8 +16,6 @@ import '../../features/chat/presentation/bloc/chat_detail/chat_bloc.dart' show C
 import '../../features/chat/presentation/bloc/chat_list/chat_bloc.dart' show ChatListBloc;
 import '../../features/chat/presentation/screens/chat_list_screen.dart';
 import '../../features/chat/presentation/screens/chat_detail_screen.dart';
-import '../../features/chat/presentation/screens/nearby_peers_screen.dart';
-import '../../features/chat/presentation/screens/internet_chat_screen.dart';
 import '../../features/calls/presentation/bloc/calls_bloc.dart' show CallsBloc;
 import '../../features/calls/presentation/screens/calls_screen.dart';
 import '../../features/calls/presentation/screens/active_call_screen.dart';
@@ -33,7 +31,7 @@ import '../../features/settings/presentation/screens/settings_main_screen.dart';
 import '../../features/settings/presentation/screens/settings_privacy_screen.dart';
 import '../../features/settings/presentation/screens/settings_notifications_screen.dart';
 import '../../features/settings/presentation/screens/settings_appearance_screen.dart';
-import '../../features/settings/presentation/screens/settings_network_screen.dart';
+import '../../features/settings/presentation/screens/settings_account_screen.dart';
 import '../../features/settings/presentation/screens/settings_storage_screen.dart';
 import '../../features/settings/presentation/screens/settings_language_screen.dart';
 import '../../features/settings/presentation/screens/settings_energy_screen.dart';
@@ -147,20 +145,6 @@ class AppRouter {
         ),
       ),
 
-      // ── Прямой режим: люди рядом (без сервера) ──────────────
-      GoRoute(
-        path: '/direct',
-        parentNavigatorKey: _rootNavigatorKey,
-        builder: (context, state) => const NearbyPeersScreen(),
-      ),
-
-      // ── Интернет-связь через Nostr-релеи (без сервера) ────────
-      GoRoute(
-        path: '/internet',
-        parentNavigatorKey: _rootNavigatorKey,
-        builder: (context, state) => const InternetChatScreen(),
-      ),
-
       // ── Profile ─────────────────────────────────────────────
       GoRoute(path: '/profile', parentNavigatorKey: _rootNavigatorKey, builder: (context, state) => const ProfileScreen()),
       GoRoute(
@@ -171,9 +155,9 @@ class AppRouter {
 
       // ── Settings sub-screens ────────────────────────────────
       GoRoute(path: '/settings/privacy', parentNavigatorKey: _rootNavigatorKey, builder: (context, state) => const SettingsPrivacyScreen()),
+      GoRoute(path: '/settings/account', parentNavigatorKey: _rootNavigatorKey, builder: (context, state) => const SettingsAccountScreen()),
       GoRoute(path: '/settings/notifications', parentNavigatorKey: _rootNavigatorKey, builder: (context, state) => const SettingsNotificationsScreen()),
       GoRoute(path: '/settings/appearance', parentNavigatorKey: _rootNavigatorKey, builder: (context, state) => const SettingsAppearanceScreen()),
-      GoRoute(path: '/settings/network', parentNavigatorKey: _rootNavigatorKey, builder: (context, state) => const SettingsNetworkScreen()),
       GoRoute(path: '/settings/storage', parentNavigatorKey: _rootNavigatorKey, builder: (context, state) => const SettingsStorageScreen()),
       GoRoute(path: '/settings/language', parentNavigatorKey: _rootNavigatorKey, builder: (context, state) => const SettingsLanguageScreen()),
       GoRoute(path: '/settings/energy', parentNavigatorKey: _rootNavigatorKey, builder: (context, state) => const SettingsEnergyScreen()),

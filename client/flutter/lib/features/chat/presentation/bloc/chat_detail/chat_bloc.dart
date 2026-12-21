@@ -11,7 +11,6 @@ import '../../../../../core/network/api_client.dart' show CharoApiException;
 import '../../../../../core/haptic/haptic_service.dart';
 import '../../../../../core/network/p2p_file_service.dart';
 import '../../../../../core/network/ws_client.dart';
-import '../../../../../core/network/lan_direct.dart';
 import '../../../../../core/nostr/nostr_service.dart';
 import '../../../../../core/services/autonomous_service.dart';
 import '../../../../../core/storage/local_db.dart';
@@ -282,7 +281,6 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
   final AppDatabase _localDb;
   final E2EEKeyManager _e2ee;
   final HapticService _haptic;
-  StreamSubscription<LanDirectMessage>? _lanSub;
   StreamSubscription<NostrDirectMessage>? _nostrSub;
 
   ChatDetailBloc({
@@ -323,10 +321,7 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
 
     _wsClient.messages.listen(_onWsEvent);
 
-    // Прямой режим: входящие сообщения от соседних устройств
-    _lanSub = LanDirectTransport.instance.messages.listen(_onLanMessage);
-
-    // Интернет-связь: входящие через Nostr-релеи (без сервера)
+    // Интернет-связь: входящие через Nostr-релеи
     _nostrSub = NostrService.instance.messages.listen(_onNostrMessage);
   }
 
@@ -430,23 +425,12 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
     emit(current.copyWith(messages: updatedMessages, clearReply: true));
   }
 
-  /// Автономная отправка: сохранить в локальную базу; в чате с ботом —
-  /// локальный ответ без сети.
+  /// Локальная отправка: сохранить в базу; для интернет-чата —
+  /// отправить через Nostr-релеи.
   Future<void> _sendAutonomous(String chatId, String type, String? content) async {
     try {
       await AutonomousService.saveMessage(_localDb,
           chatId: chatId, senderId: 'me', type: type, content: content);
-
-      // Прямой режим: сообщение уходит соседнему устройству напрямую (TCP)
-      if (chatId.startsWith('lan:')) {
-        final peerId = chatId.substring(4);
-        final sent =
-            await LanDirectTransport.instance.sendTo(peerId, content ?? '');
-        if (!sent) {
-          logger.w('Прямая отправка не удалась — устройство недоступно: $peerId');
-        }
-        return;
-      }
 
       // Интернет-связь: сообщение уходит через публичные Nostr-релеи
       if (chatId.startsWith('nostr:')) {
@@ -457,37 +441,8 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
         }
         return;
       }
-
-      if (chatId == AutonomousService.botChatId && content != null) {
-        final reply = AutonomousService.botReplyTo(content);
-        await Future<void>.delayed(
-            Duration(milliseconds: 800 + reply.length * 12));
-        await AutonomousService.saveMessage(_localDb,
-            chatId: chatId, senderId: 'charo-bot', type: 'text', content: reply);
-        if (!isClosed) {
-          add(ChatDetailLoadRequested(chatId: chatId));
-        }
-      }
     } catch (e) {
       logger.e('Autonomous send error: $e');
-    }
-  }
-
-  /// Входящее сообщение прямого режима: сохранить локально и, если чат
-  /// открыт, перезагрузить его.
-  Future<void> _onLanMessage(LanDirectMessage msg) async {
-    final chatId = 'lan:${msg.fromId}';
-    try {
-      await AutonomousService.saveMessage(_localDb,
-          chatId: chatId, senderId: msg.fromId, type: 'text', content: msg.text);
-      final current = state;
-      if (!isClosed &&
-          current is ChatDetailLoaded &&
-          current.chatId == chatId) {
-        add(ChatDetailLoadRequested(chatId: chatId));
-      }
-    } catch (e) {
-      logger.e('LAN incoming error: $e');
     }
   }
 
@@ -511,7 +466,6 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
 
   @override
   Future<void> close() {
-    _lanSub?.cancel();
     _nostrSub?.cancel();
     return super.close();
   }
