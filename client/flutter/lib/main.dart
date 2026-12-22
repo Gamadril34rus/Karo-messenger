@@ -18,6 +18,8 @@ import 'core/storage/local_db.dart';
 import 'core/domain/charo_repository.dart';
 import 'core/data/charo_api_repository.dart';
 import 'core/e2ee/e2ee_manager.dart';
+import 'core/nostr/nostr_service.dart';
+import 'core/services/autonomous_service.dart';
 import 'core/audio/notification_service.dart';
 import 'core/utils/logger.dart';
 import 'i18n/localizations_delegate.dart';
@@ -391,6 +393,25 @@ Future<void> _setupDependencies(
   // ─── BLoCs ────────────────────────────────────────────────────────
   // Все BLoC-и работают через CharoRepository — замена сервера
   // требует только новой реализации CharoRepository
+
+  // Интернет-сообщения (Nostr): глобальный слушатель. ChatDetailBloc
+  // слушает поток только пока открыт экран чата, ChatListBloc — factory
+  // и создаётся позже бэклога; без этого слушателя входящие из
+  // интернета терялись, пока пользователь не откроет чат.
+  NostrService.instance.messages.listen((msg) async {
+    try {
+      final db = sl<AppDatabase>();
+      await AutonomousService.saveMessage(db,
+          chatId: 'nostr:${msg.fromNpub}',
+          senderId: msg.fromNpub,
+          type: 'text',
+          content: msg.text);
+      logger.i('Nostr: входящее от ${msg.fromNpub.substring(0, 10)}…');
+    } catch (e) {
+      logger.e('Nostr incoming (global): $e');
+    }
+  });
+
   sl.registerFactory(() => AuthBloc(
         repository: sl(),
         secureStorage: sl(),

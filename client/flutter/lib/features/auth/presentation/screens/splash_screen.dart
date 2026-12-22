@@ -1,4 +1,5 @@
 // © 2024-2026 Бутаев Алексей Юрьевич. All rights reserved. PROPRIETARY AND CONFIDENTIAL.
+import 'dart:async' as async;
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -19,6 +20,7 @@ class SplashScreen extends StatefulWidget {
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
+  async.StreamSubscription? _authSub;
 
   @override
   void initState() {
@@ -30,19 +32,35 @@ class _SplashScreenState extends State<SplashScreen>
     _navigateNext();
   }
 
-  Future<void> _navigateNext() async {
-    await Future.delayed(const Duration(milliseconds: 2200));
+  void _navigateNext() {
+    // Ждём завершения auth-проверки, а не фиксированные 2.2с:
+    // на медленной сети (веб, 5 МБ бандла) проверка не успевала
+    // за таймер — и авторизованного пользователя кидало на вход.
+    async.Timer(const Duration(seconds: 5), () {
+      if (!mounted) return;
+      // Проверка затянулась — считаем неавторизованным.
+      _go('/login');
+    });
+    _authSub = context.read<AuthBloc>().stream.listen((state) {
+      if (!mounted) return;
+      if (state is AuthAuthenticated) {
+        _go('/chats');
+      } else if (state is AuthUnauthenticated) {
+        _go('/login');
+      }
+      // AuthLoading/initial — ждём дальше до таймаута.
+    });
+  }
+
+  void _go(String where) {
+    _authSub?.cancel();
     if (!mounted) return;
-    final authState = context.read<AuthBloc>().state;
-    if (authState is AuthAuthenticated) {
-      context.go('/chats');
-    } else {
-      context.go('/login');
-    }
+    context.go(where);
   }
 
   @override
   void dispose() {
+    _authSub?.cancel();
     _controller.dispose();
     super.dispose();
   }

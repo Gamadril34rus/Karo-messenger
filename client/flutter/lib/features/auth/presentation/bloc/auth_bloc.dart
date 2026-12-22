@@ -9,6 +9,7 @@ import '../../../../core/network/api_client.dart' show CharoApiException;
 import '../../../../core/storage/secure_storage.dart';
 import '../../../../core/network/ws_client.dart';
 import '../../../../core/audio/notification_service.dart';
+import '../../../../core/nostr/nostr_service.dart';
 import '../../../../core/services/autonomous_service.dart';
 import '../../../../core/storage/local_db.dart' as db;
 import '../../../../core/utils/logger.dart';
@@ -273,6 +274,12 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       // Автономный режим: маркерный токен — серверные вызовы не нужны
       if (token == AutonomousService.localToken) {
         AutonomousService.active = true;
+        // Интернет-связь: без этого после перезапуска приложения
+        // входящие сообщения не приходили, пока не откроешь «Контакты»
+        // (guard есть только в initState экрана контактов).
+        if (!NostrService.instance.isReady) {
+          NostrService.instance.start().catchError((_) {});
+        }
         final uid = await _secureStorage.getUserId();
         if (uid != null && uid.isNotEmpty) {
           AutonomousService.setLocalUserId(uid);
