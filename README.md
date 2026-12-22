@@ -34,9 +34,13 @@ Flutter-мессенджер в духе Telegram: P2P-передача файл
 
 ## Скриншоты
 
-| Вход: имя + телефон | Живой чат через Nostr-релеи | Честный сбой отправки |
+| Отправка: одна галочка (ушло на релеи) | Входящее у адресата: чат в списке | Ответ адресата: «две галочки» — доставлено |
 |:---:|:---:|:---:|
-| ![Вход](docs/screenshots/01_login.png) | ![Чат](docs/screenshots/03_chat_live.png) | ![Сбой](docs/screenshots/04_chat_failure.png) |
+| ![Отправка](docs/screenshots/03_chat_live.png) | ![Входящее](docs/screenshots/30_incoming_chat_list.png) | ![Доставлено](docs/screenshots/32_delivered_two_checks.png) |
+
+Живая двусторонняя переписка через публичные Nostr-релеи: сообщение уходит
+на релеи (одна галочка), адресат получает его после перезапуска приложения,
+его ответ доказывает доставку — у исходящего появляются «две галочки».
 
 <details>
 <summary>Ещё скриншоты</summary>
@@ -48,6 +52,10 @@ Flutter-мессенджер в духе Telegram: P2P-передача файл
 | Настройки в стиле MAX | Аккаунт: ЧАРО-ID и данные | Стикеры: встроенные наборы |
 |:---:|:---:|:---:|
 | ![Настройки](docs/screenshots/54_settings.png) | ![Аккаунт](docs/screenshots/55_account.png) | ![Стикеры](docs/screenshots/24_sticker_packs.png) |
+
+| Вход: имя + телефон | Сбой отправки: честный ответ | Ответ адресата в чате |
+|:---:|:---:|:---:|
+| ![Вход](docs/screenshots/01_login.png) | ![Сбой](docs/screenshots/04_chat_failure.png) | ![Ответ](docs/screenshots/31_marina_reply.png) |
 
 </details>
 
