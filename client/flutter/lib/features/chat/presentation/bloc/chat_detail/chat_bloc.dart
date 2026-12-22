@@ -446,22 +446,18 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
     }
   }
 
-  /// Входящее из интернета (Nostr): сохранить локально и, если чат
-  /// открыт, перезагрузить его.
+  /// Входящее из интернета (Nostr). Сохранение — в глобальном слушателе
+  /// (main.dart): он пишет с markPeerDelivered и не зависит от экрана.
+  /// Здесь только перезагрузить открытый чат — иначе одно событие
+  /// сохранялось дважды (глобальный слушатель + этот блок) и в чате
+  /// появлялись дубли пузырей.
   Future<void> _onNostrMessage(NostrDirectMessage msg) async {
     final chatId = 'nostr:${msg.fromNpub}';
-    try {
-      await AutonomousService.saveMessage(_localDb,
-          chatId: chatId, senderId: msg.fromNpub, type: 'text', content: msg.text,
-          markPeerDelivered: true);
-      final current = state;
-      if (!isClosed &&
-          current is ChatDetailLoaded &&
-          current.chatId == chatId) {
-        add(ChatDetailLoadRequested(chatId: chatId));
-      }
-    } catch (e) {
-      logger.e('Nostr incoming error: $e');
+    final current = state;
+    if (!isClosed &&
+        current is ChatDetailLoaded &&
+        current.chatId == chatId) {
+      add(ChatDetailLoadRequested(chatId: chatId));
     }
   }
 
