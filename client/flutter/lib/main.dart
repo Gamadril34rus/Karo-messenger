@@ -405,7 +405,10 @@ Future<void> _setupDependencies(
           chatId: 'nostr:${msg.fromNpub}',
           senderId: msg.fromNpub,
           type: 'text',
-          content: msg.text);
+          content: msg.text,
+          // Входящее от адресата: он подписан и забрал с релеев
+          // бэклог — наши исходящие в этом чате доставлены.
+          markPeerDelivered: true);
       logger.i('Nostr: входящее от ${msg.fromNpub.substring(0, 10)}…');
     } catch (e) {
       logger.e('Nostr incoming (global): $e');

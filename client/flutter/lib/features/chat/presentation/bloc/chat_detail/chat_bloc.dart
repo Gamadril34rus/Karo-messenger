@@ -452,7 +452,8 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
     final chatId = 'nostr:${msg.fromNpub}';
     try {
       await AutonomousService.saveMessage(_localDb,
-          chatId: chatId, senderId: msg.fromNpub, type: 'text', content: msg.text);
+          chatId: chatId, senderId: msg.fromNpub, type: 'text', content: msg.text,
+          markPeerDelivered: true);
       final current = state;
       if (!isClosed &&
           current is ChatDetailLoaded &&
