@@ -107,6 +107,9 @@ class NostrClient {
       r.onFrame = _onRelayFrame;
       try {
         await r.connect();
+        // Релей готов: досылаем REQ всех активных подписок — те, что
+        // были созданы до его готовности (см. subscribe()).
+        _subscriptions.forEach((subId, filters) => _sendReq(r, subId, filters));
       } catch (e) {
         logger.w('Nostr: релей ${r.url} недоступен: $e');
       }
@@ -150,6 +153,10 @@ class NostrClient {
   }
 
   /// Подписаться на события (все релеи). Возвращает id подписки.
+  /// Релеям, которые ещё не подключились, REQ будет отправлен
+  /// в connect() по факту готовности (иначе подписка терялась —
+  /// connect() идёт последовательно, и релей, не успевший открыться
+  /// к моменту subscribe(), не получал REQ и молчал по idle).
   String subscribe(List<Map<String, dynamic>> filters) {
     final subId = 'charo${_subCounter++}';
     _subscriptions[subId] = filters;
