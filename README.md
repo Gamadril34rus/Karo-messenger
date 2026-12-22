@@ -45,9 +45,9 @@ Flutter-мессенджер в духе Telegram: P2P-передача файл
 |:---:|:---:|:---:|
 | ![AMOLED](docs/screenshots/08_chats_amoled.png) | ![Контакты](docs/screenshots/26_contacts_added.png) | ![Эмодзи](docs/screenshots/23_emoji_groups.png) |
 
-| Настройки в стиле MAX | Аккаунт: ЧАРО-ID и данные |
-|:---:|:---:|
-| ![Настройки](docs/screenshots/54_settings.png) | ![Аккаунт](docs/screenshots/55_account.png) |
+| Настройки в стиле MAX | Аккаунт: ЧАРО-ID и данные | Стикеры: встроенные наборы |
+|:---:|:---:|:---:|
+| ![Настройки](docs/screenshots/54_settings.png) | ![Аккаунт](docs/screenshots/55_account.png) | ![Стикеры](docs/screenshots/24_sticker_packs.png) |
 
 </details>
 
