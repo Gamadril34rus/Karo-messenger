@@ -7,7 +7,6 @@ import '../../features/chat/data/message_item.dart';
 import '../../features/contacts/data/contact_item.dart';
 import '../../features/calls/data/call_item.dart';
 import '../../features/stories/data/story_item.dart';
-import '../../features/nearby/data/nearby_user.dart';
 import '../utils/logger.dart';
 
 /// CharoApiRepository — реализация CharoRepository для текущего Fastify-сервера.
@@ -553,25 +552,6 @@ class CharoApiRepository implements CharoRepository {
         );
       }).toList(),
     );
-  }
-
-  // ─── Nearby ────────────────────────────────────────────────────
-
-  @override
-  Future<List<NearbyUser>> getNearbyUsers(double lat, double lng, {int radius = 1000}) async {
-    final response = await _apiClient.get('/api/v1/nearby',
-        queryParameters: {'lat': lat.toString(), 'lng': lng.toString(), 'radius': radius.toString()});
-    final data = response.asMap;
-    final usersList = (data['data'] as List<dynamic>?) ?? [];
-    return usersList.map((json) {
-      final j = json as Map<String, dynamic>;
-      return NearbyUser(
-        userId: j['user_id'] as String? ?? '',
-        displayName: j['display_name'] as String? ?? '',
-        distance: j['distance'] as String? ?? '? м',
-        status: j['status'] as String?,
-      );
-    }).toList();
   }
 
   // ─── AI ────────────────────────────────────────────────────────

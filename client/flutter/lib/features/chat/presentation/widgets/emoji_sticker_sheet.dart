@@ -172,6 +172,12 @@ class _EmojiStickerSheetState extends State<EmojiStickerSheet>
         if (!asset.startsWith('assets/stickers/')) continue;
         final parts = asset.split('/');
         if (parts.length < 4) continue; // сам каталог — не файл стикера
+        // Только картинки: в каталоге лежат и служебные manifest.json / pack.json —
+        // без фильтра они попадали в сетку пустыми ячейками.
+        final ext = asset.lastIndexOf('.');
+        if (ext == -1 || !const ['.png', '.webp', '.gif', '.jpg'].contains(asset.substring(ext).toLowerCase())) {
+          continue;
+        }
         final packDir = parts[2];
         byPack.putIfAbsent(packDir, () => []).add(asset);
       }

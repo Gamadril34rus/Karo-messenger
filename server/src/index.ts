@@ -25,7 +25,6 @@ import { contactsRoutes } from './modules/contacts/contacts.routes';
 import { settingsRoutes } from './modules/settings/settings.routes';
 import { aiRoutes } from './modules/ai/ai.routes';
 import { stickersRoutes } from './modules/stickers/stickers.routes';
-import { nearbyRoutes } from './modules/nearby/nearby.routes';
 import { mlsRoutes } from './modules/mls/mls.routes';
 import { searchRoutes } from './modules/search/search.routes';
 import { syncRoutes } from './modules/sync/sync.routes';
@@ -187,7 +186,6 @@ export async function buildServer(): Promise<FastifyInstance> {
         { name: 'settings', description: 'User settings' },
         { name: 'ai', description: 'AI assistant' },
         { name: 'stickers', description: 'Sticker packs' },
-        { name: 'nearby', description: 'Nearby users' },
         { name: 'mls', description: 'MLS (E2EE groups)' },
         { name: 'sync', description: 'Anti-block sync (long-polling fallback)' },
       ],
@@ -265,7 +263,6 @@ export async function buildServer(): Promise<FastifyInstance> {
       api.register(settingsRoutes, { prefix: '/settings' });
       api.register(aiRoutes, { prefix: '/ai' });
       api.register(stickersRoutes, { prefix: '/stickers' });
-      api.register(nearbyRoutes, { prefix: '/nearby' });
 
       // MLS маршруты
       api.register(mlsRoutes);

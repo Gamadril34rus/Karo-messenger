@@ -41,7 +41,6 @@ import '../../features/settings/presentation/screens/data_export_screen.dart';
 import '../../features/settings/presentation/screens/settings_legal_screen.dart';
 import '../../features/contacts/presentation/screens/contacts_screen.dart';
 import '../../features/ai_assistant/presentation/screens/ai_assistant_screen.dart';
-import '../../features/nearby/presentation/screens/nearby_screen.dart';
 import '../../features/chat/presentation/screens/sticker_import_screen.dart';
 import '../../features/chat/presentation/screens/group_management_screen.dart';
 import '../../features/chat/presentation/screens/chat_members_screen.dart';
@@ -292,7 +291,6 @@ class AppRouter {
         builder: (context, state) => const ProfileEditScreen(),
       ),
       GoRoute(path: '/ai', parentNavigatorKey: _rootNavigatorKey, builder: (context, state) => const AiAssistantScreen()),
-      GoRoute(path: '/nearby', parentNavigatorKey: _rootNavigatorKey, builder: (context, state) => const NearbyScreen()),
 
       // ── Active Call ────────────────────────────────────────────
       GoRoute(

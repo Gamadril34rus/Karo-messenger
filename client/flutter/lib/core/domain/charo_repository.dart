@@ -4,7 +4,6 @@ import '../../features/chat/data/message_item.dart';
 import '../../features/contacts/data/contact_item.dart';
 import '../../features/calls/data/call_item.dart';
 import '../../features/stories/data/story_item.dart';
-import '../../features/nearby/data/nearby_user.dart';
 import '../../features/ai_assistant/data/ai_message.dart';
 import '../network/api_client.dart';
 
@@ -132,10 +131,6 @@ abstract class CharoRepository {
   // ─── Search ────────────────────────────────────────────────────
 
   Future<SearchResult> search(String query);
-
-  // ─── Nearby ────────────────────────────────────────────────────
-
-  Future<List<NearbyUser>> getNearbyUsers(double lat, double lng, {int radius = 1000});
 
   // ─── AI ────────────────────────────────────────────────────────
 

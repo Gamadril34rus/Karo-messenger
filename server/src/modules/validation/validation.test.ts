@@ -129,29 +129,6 @@ describe('Input validation across modules', () => {
     expect(response.statusCode).toBe(200);
   });
 
-  // ─── Nearby validation ─────────────────────────────────────────
-
-  it('GET /nearby rejects missing lat/lng', async () => {
-    const response = await fastify.inject({
-      method: 'GET',
-      url: '/api/v1/nearby',
-      headers: { authorization: `Bearer ${token}` },
-    });
-
-    expect(response.statusCode).toBe(400);
-  });
-
-  it('GET /nearby rejects invalid lat format', async () => {
-    const response = await fastify.inject({
-      method: 'GET',
-      url: '/api/v1/nearby',
-      query: { lat: 'abc', lng: '50.1' },
-      headers: { authorization: `Bearer ${token}` },
-    });
-
-    expect(response.statusCode).toBe(400);
-  });
-
   // ─── AI validation ──────────────────────────────────────────────
 
   it('POST /ai/summarize rejects missing chat_id', async () => {

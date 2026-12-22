@@ -51,7 +51,6 @@ import 'features/stories/presentation/bloc/stories_bloc.dart';
 import 'features/profile/presentation/bloc/profile_bloc.dart';
 import 'features/settings/presentation/bloc/settings_bloc.dart';
 import 'features/ai_assistant/presentation/bloc/ai_assistant_bloc.dart';
-import 'features/nearby/presentation/bloc/nearby_bloc.dart';
 
 final sl = GetIt.instance;
 
@@ -413,7 +412,6 @@ Future<void> _setupDependencies(
   sl.registerFactory(() => ProfileBloc(repository: sl(), wsClient: sl()));
   sl.registerFactory(() => SettingsBloc(repository: sl()));
   sl.registerFactory(() => AiAssistantBloc(repository: sl()));
-  sl.registerFactory(() => NearbyBloc(repository: sl()));
 }
 
 class AppCharoApp extends StatelessWidget {
