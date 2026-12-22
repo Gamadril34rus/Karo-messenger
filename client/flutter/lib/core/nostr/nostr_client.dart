@@ -94,6 +94,10 @@ class NostrClient {
   final Set<String> _seenEventIds = {};
   final Map<String, List<Map<String, dynamic>>> _subscriptions = {};
   final Map<String, Completer<void>> _pendingOk = {};
+
+  /// События, отправленные publish() до готовности релеев:
+  /// досылаются первому подключившемуся (см. connect()).
+  final Map<String, Map<String, dynamic>> _pendingEvents = {};
   int _subCounter = 0;
 
   NostrClient(List<String> urls)
@@ -102,18 +106,26 @@ class NostrClient {
   Stream<NostrEvent> get events => _events.stream;
 
   /// Подключиться ко всем релеям; упавшие попробуют переподключиться сами.
+  /// Параллельно: последовательное подключение занимало до 40с (8с таймаут
+  /// на релей), за это время релеи успевали закрыться по idle, а publish()
+  /// до готовности не доходил никуда.
   Future<void> connect() async {
-    for (final r in relays) {
+    await Future.wait(relays.map((r) async {
       r.onFrame = _onRelayFrame;
       try {
         await r.connect();
         // Релей готов: досылаем REQ всех активных подписок — те, что
         // были созданы до его готовности (см. subscribe()).
         _subscriptions.forEach((subId, filters) => _sendReq(r, subId, filters));
+        // ...и события, отправленные до готовности (см. publish()).
+        if (_pendingEvents.isNotEmpty && r.isConnected) {
+          _pendingEvents.forEach((_, ev) => r.send(['EVENT', ev]));
+          _pendingEvents.clear();
+        }
       } catch (e) {
         logger.w('Nostr: релей ${r.url} недоступен: $e');
       }
-    }
+    }));
   }
 
   void _onRelayFrame(List<dynamic> frame) {
@@ -188,6 +200,9 @@ class NostrClient {
         sent++;
       }
     }
+    // Ни один релей ещё не готов (свежая вкладка, connect в полёте):
+    // запоминаем событие — connect() досылат его первому подключившемуся.
+    if (sent == 0) _pendingEvents[id] = event;
     try {
       await completer.future.timeout(timeout);
     } catch (_) {

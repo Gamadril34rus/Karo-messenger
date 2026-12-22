@@ -92,7 +92,22 @@ class NostrService {
 
   /// Запустить сервис: загрузить/создать ключи, подключиться к релеям,
   /// подписаться на входящие сообщения.
-  Future<void> start() async {
+  Future<void>? _starting;
+
+  /// Конкурентные вызовы (auth-check + enter() при входе) раньше создавали
+  /// два клиента и по два сокета на релей; теперь — один общий Future.
+  Future<void> start() => _starting ??= _startGuarded();
+
+  Future<void> _startGuarded() async {
+    try {
+      await _startInternal();
+    } catch (e) {
+      _starting = null; // неудачу не кэшируем: следующий вызов повторит
+      rethrow;
+    }
+  }
+
+  Future<void> _startInternal() async {
     if (isReady) return;
 
     var hex = await SecureStorageHelper().getNostrPrivKey();
