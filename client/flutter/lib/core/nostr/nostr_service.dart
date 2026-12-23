@@ -122,6 +122,16 @@ class NostrService {
   Future<void> _startInternal() async {
     if (isReady) return;
 
+    // повторный старт (после stop): подчистить прошлые ресурсы
+    final oldSub = _sub;
+    final oldClient = _client;
+    if (oldSub != null || oldClient != null) {
+      await oldSub?.cancel();
+      await oldClient?.close();
+      _sub = null;
+      _client = null;
+    }
+
     var hex = await SecureStorageHelper().getNostrPrivKey();
     if (hex == null || hex.length != 64) {
       _priv = bip.generateSecretKey();
@@ -282,6 +292,10 @@ class NostrService {
     await _client?.close();
     _client = null;
     _pubHex = null;
+    // Сбрасываем и guard старта: иначе после logout→login start()
+    // возвращал ЗАВЕРШЁННЫЙ future прошлого запуска и сервис оставался
+    // мёртвым (входящие не приходили, publish терялся) до перезагрузки.
+    _starting = null;
   }
 
   // ── Каталог телефонов «кто уже в ЧАРО» ───────────────────────────
