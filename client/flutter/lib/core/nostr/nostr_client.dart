@@ -92,6 +92,24 @@ class NostrRelay {
     await _ws?.sink.close();
     _ws = null;
   }
+
+  /// Принудительный реконнект «залипшего» сокета (keepalive-страж):
+  /// закрываем и поднимаем заново; onReady (в клиенте) досылат
+  /// подписки и очередь событий.
+  Future<void> forceReconnect() async {
+    if (_closedByUser) return;
+    try {
+      await _sub?.cancel();
+      await _ws?.sink.close();
+    } catch (_) {}
+    _ws = null;
+    _sub = null;
+    try {
+      await connect();
+    } catch (_) {
+      _scheduleReconnect();
+    }
+  }
 }
 
 /// Набор релеев: подключение, подписки, публикация.
@@ -128,11 +146,64 @@ class NostrClient {
     }
   }
 
+  /// Keepalive-страж. Релеи рвут WebSocket по простою; иногда кадр
+  /// закрытия не доходит (полузакрытый прокси/туннель) — релей висит
+  /// «подключённым», но глух: подписки молчат, publish теряется.
+  /// Раз в 45 секунд шлём дешёвый REQ «ping» (limit:0 — релей ответит
+  /// одним EOSE); если ответа не было 2 цикла подряд — принудительно
+  /// реконнектим сокет (через _onRelayReady подписка восстановится).
+  Timer? _keepalive;
+  int _keepaliveSeq = 0;
+
+  void _startKeepalive() {
+    _keepalive?.cancel();
+    _keepalive = Timer.periodic(const Duration(seconds: 45), (_) {
+      final seq = ++_keepaliveSeq;
+      final subId = 'ping$seq';
+      var answered = false;
+      // ответ придёт в _onRelayFrame (EOSE/CLOSED на «pingN»)
+      _pingWaiters[subId] = () {
+        answered = true;
+      };
+      for (final r in relays) {
+        if (r.isConnected) {
+          r.send(['REQ', subId, {'kinds': [1], 'limit': 0}]);
+        }
+      }
+      Future.delayed(const Duration(seconds: 10), () {
+        _pingWaiters.remove(subId);
+        if (!answered) {
+          // релеи молчат дольше двух циклов? принудительный реконнект
+          _missedPings++;
+          if (_missedPings >= 2) {
+            _missedPings = 0;
+            _forceReconnectSilent();
+          }
+        } else {
+          _missedPings = 0;
+        }
+      });
+    });
+  }
+
+  final Map<String, void Function()> _pingWaiters = {};
+  int _missedPings = 0;
+
+  void _forceReconnectSilent() {
+    for (final r in relays) {
+      if (r.isConnected) {
+        logger.w('Nostr keepalive: ${r.url} молчит — реконнект');
+        r.forceReconnect();
+      }
+    }
+  }
+
   /// Подключиться ко всем релеям; упавшие попробуют переподключиться сами.
   /// Параллельно: последовательное подключение занимало до 40с (8с таймаут
   /// на релей), за это время релеи успевали закрыться по idle, а publish()
   /// до готовности не доходил никуда.
   Future<void> connect() async {
+    _startKeepalive();
     await Future.wait(relays.map((r) async {
       r.onFrame = _onRelayFrame;
       r.onReady = _onRelayReady;
@@ -155,6 +226,13 @@ class NostrClient {
           try {
             _events.add(NostrEvent.fromJson(frame[2] as Map<String, dynamic>));
           } catch (_) {}
+        }
+        break;
+      case 'EOSE':
+      case 'CLOSED':
+        // ответ keepalive-пинга «REQ pingN»: релей жив
+        if (frame.length > 1 && frame[1] is String) {
+          _pingWaiters[frame[1] as String]?.call();
         }
         break;
       case 'OK':
@@ -230,6 +308,8 @@ class NostrClient {
   }
 
   Future<void> close() async {
+    _keepalive?.cancel();
+    _keepalive = null;
     for (final r in relays) {
       await r.close();
     }
