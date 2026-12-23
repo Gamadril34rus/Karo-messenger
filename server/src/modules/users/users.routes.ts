@@ -32,7 +32,20 @@ const updateProfileSchema = z.object({
   display_name: z.string().max(128).optional(),
   bio: z.string().max(256).optional(),
   language: z.string().max(10).optional(),
+  // ЧАРО-ID (npub1…) для интернет-связи без сервера: публикуется, чтобы
+  // друзья могли найти вас по номеру телефона и написать через Nostr
+  nostr_npub: z.string().regex(/^npub1[0-9a-z]{20,}$/, 'Некорректный ЧАРО-ID (npub1…)').optional(),
 });
+
+/// Нормализация телефона: только цифры, 8… → 7… (RU-привычка),
+/// укорачивание до последних 10 цифр для устойчивого совпадения
+/// с любым форматом записи (+7…, 7…, 8…, …9xx xxx xx xx).
+export function normalizePhone(raw: string): string | null {
+  let d = raw.replace(/\D/g, '');
+  if (!d) return null;
+  if (d.length === 11 && d.startsWith('8')) d = '7' + d.slice(1);
+  return d.length >= 10 ? d.slice(-10) : d;
+}
 
 export async function usersRoutes(fastify: FastifyInstance) {
   const { prisma } = fastify;
@@ -59,6 +72,7 @@ export async function usersRoutes(fastify: FastifyInstance) {
         ...(body.display_name !== undefined ? { displayName: body.display_name } : {}),
         ...(body.bio !== undefined ? { bio: body.bio } : {}),
         ...(body.language !== undefined ? { language: body.language } : {}),
+        ...(body.nostr_npub !== undefined ? { nostrNpub: body.nostr_npub } : {}),
       },
     });
 
@@ -68,6 +82,30 @@ export async function usersRoutes(fastify: FastifyInstance) {
   // DELETE /users/me — Удалить профиль (делегирует auth/account)
   fastify.delete('/me', async (request, reply) => {
     return reply.code(400).send({ message: 'Используйте DELETE /auth/account для удаления аккаунта' });
+  });
+
+  // GET /users/by-phone?phone=… — Найти пользователя по номеру телефона
+  // (вместо пересылки ЧАРО-ID: если у найденного опубликован ЧАРО-ID,
+  // можно сразу переписываться через интернет без сервера)
+  fastify.get('/by-phone', {}, async (request, reply) => {
+    const { phone } = request.query as { phone: string };
+    const digits = normalizePhone(phone ?? '');
+    if (!digits || digits.length < 10) {
+      return reply.code(400).send({ message: 'Укажите номер телефона (минимум 10 цифр)' });
+    }
+    const users = await prisma.user.findMany({
+      where: { status: 'ACTIVE' },
+      select: {
+        id: true, username: true, displayName: true, avatarUrl: true,
+        phone: true, nostrNpub: true, isOnline: true, lastSeen: true,
+      },
+      take: 50,
+    });
+    const found = users.filter(u => {
+      const d = normalizePhone(u.phone ?? '');
+      return d === digits;
+    });
+    return reply.send({ users: found });
   });
 
   // GET /users/:id — Чужой профиль
@@ -96,6 +134,8 @@ export async function usersRoutes(fastify: FastifyInstance) {
       bio: privacy?.profileVisibility === 'EVERYONE' || (privacy?.profileVisibility === 'CONTACTS' && isContact) ? user.bio : null,
       avatar_url: privacy?.avatarVisibility === 'EVERYONE' || (privacy?.avatarVisibility === 'CONTACTS' && isContact) ? user.avatarUrl : null,
       phone: canSeePhone ? user.phone : null,
+      // ЧАРО-ID всегда доступен: это публичный адрес для интернет-связи
+      nostr_npub: user.nostrNpub,
       is_online: privacy?.lastSeenVisibility === 'EVERYONE' || (privacy?.lastSeenVisibility === 'CONTACTS' && isContact) ? user.isOnline : false,
       last_seen: privacy?.lastSeenVisibility === 'EVERYONE' || (privacy?.lastSeenVisibility === 'CONTACTS' && isContact) ? user.lastSeen : null,
     });

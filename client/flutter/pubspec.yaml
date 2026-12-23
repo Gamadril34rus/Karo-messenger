@@ -1,7 +1,7 @@
 name: charo_messenger
 description: ЧАРО — мессенджер нового поколения. Быстрый. Приватный. Мощный. Красивый.
 publish_to: 'none'
-version: 1.6.0+3
+version: 1.9.0+4
 
 environment:
   sdk: '>=3.12.0 <4.0.0'
@@ -50,7 +50,7 @@ dependencies:
 
   # Media
   file_picker: ^8.1.6
-  video_player: ^2.9.2
+  video_player: ^2.14.1
   audioplayers: ^6.1.0
   audio_waveforms: ^1.1.1
   record: ^5.1.2
@@ -98,8 +98,8 @@ dependencies:
   swipe_to: ^1.0.6
   emoji_picker_flutter: ^4.5.3
 
-  # Контакты устройства (поиск знакомых по номеру телефона)
-  flutter_contacts: ^1.1.9
+  # Контакты устройства — телефонная книга и поиск знакомых по номеру
+  flutter_contacts: ^2.6.4
 
   # TTS — озвучивание сообщений системным движком (бесплатно, офлайн)
   flutter_tts: ^3.8.3
@@ -149,6 +149,10 @@ flutter:
     - assets/stickers/charo_love/
     - assets/stickers/charo_retro/
     - assets/stickers/charo_food_ru/
+    - assets/stickers/charo_utya/
+    - assets/stickers/charo_cat_meme/
+    - assets/stickers/charo_memes/
+    - assets/stickers/charo_panda/
     - assets/sounds/
     - lib/i18n/
 

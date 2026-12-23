@@ -2,14 +2,16 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:video_player/video_player.dart';
 
 import '../utils/logger.dart';
 
 /// ─── Media Viewer Service ────────────────────────────────────────
-/// Полноэкранный просмотр фото и видео в чате.
-/// Pinch-to-zoom, swipe между медиа, кнопки «Сохранить»/«Поделиться».
+/// Полноэкранный встроенный просмотрщик медиа в чате.
+/// Фото — с pinch-to-zoom, видео — настоящий плеер (play/pause,
+/// перемотка, звук), свайп между медиа, «Сохранить»/«Поделиться».
+/// Работает с сетевыми (http…) и локальными файлами (путь или file://).
 
 class MediaViewerScreen extends StatefulWidget {
   final List<MediaItem> mediaItems;
@@ -58,7 +60,9 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
           onPressed: () => Navigator.of(context).pop(),
         ),
         title: Text(
-          '${_currentIndex + 1} / ${widget.mediaItems.length}',
+          widget.chatTitle.isNotEmpty
+              ? '${widget.chatTitle} · ${_currentIndex + 1}/${widget.mediaItems.length}'
+              : '${_currentIndex + 1} / ${widget.mediaItems.length}',
           style: const TextStyle(color: Colors.white, fontSize: 16),
         ),
         actions: [
@@ -93,16 +97,20 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
         minScale: 0.5,
         maxScale: 4.0,
         child: item.type == MediaType.video
-            ? _buildVideoPlaceholder(item)
+            ? _VideoPlayerWidget(item: item, showControls: _showControls)
             : _buildImage(item),
       ),
     );
   }
 
   Widget _buildImage(MediaItem item) {
-    if (item.url != null && item.url!.isNotEmpty) {
+    final src = item.effectiveSource;
+    if (src == null || src.isEmpty) {
+      return const Icon(Icons.image, color: Colors.white54, size: 64);
+    }
+    if (src.startsWith('http')) {
       return Image.network(
-        item.url!,
+        src,
         fit: BoxFit.contain,
         loadingBuilder: (context, child, progress) {
           if (progress == null) return child;
@@ -122,25 +130,13 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
         ),
       );
     }
-    return const Icon(Icons.image, color: Colors.white54, size: 64);
-  }
-
-  Widget _buildVideoPlaceholder(MediaItem item) {
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        if (item.thumbnailUrl != null)
-          Image.network(item.thumbnailUrl!, fit: BoxFit.contain),
-        Container(
-          decoration: const BoxDecoration(
-            color: Colors.black45,
-            shape: BoxShape.circle,
-          ),
-          padding: const EdgeInsets.all(16),
-          child: const Icon(Icons.play_arrow, color: Colors.white, size: 48),
-        ),
-      ],
-    );
+    // Локальный файл (P2P-передача, скачанное, кэш)
+    final path = src.startsWith('file://') ? src.substring(7) : src;
+    final file = File(path);
+    if (!file.existsSync()) {
+      return const Icon(Icons.broken_image, color: Colors.white54, size: 64);
+    }
+    return Image.file(file, fit: BoxFit.contain);
   }
 
   Future<void> _saveMedia(BuildContext context) async {
@@ -155,11 +151,9 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
     }
 
     try {
-      // If it's a local file, share it directly (which also allows saving)
       if (item.localPath != null && File(item.localPath!).existsSync()) {
         await Share.shareXFiles([XFile(item.localPath!)], text: 'ЧАРО — медиа');
       } else {
-        // For network images, share the URL
         await Share.share(sourcePath, subject: 'ЧАРО — медиа');
       }
       logger.i('💾 Media saved/shared: ${item.id}');
@@ -198,6 +192,183 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
   }
 }
 
+/// ─── Видео-плеер ─────────────────────────────────────────────────
+/// Настоящее воспроизведение: play/pause, перемотка, звук/без звука.
+/// На платформах без нативного видео (Windows/Linux) — понятное
+/// сообщение вместо падения.
+class _VideoPlayerWidget extends StatefulWidget {
+  final MediaItem item;
+  final bool showControls;
+
+  const _VideoPlayerWidget({required this.item, required this.showControls});
+
+  @override
+  State<_VideoPlayerWidget> createState() => _VideoPlayerWidgetState();
+}
+
+class _VideoPlayerWidgetState extends State<_VideoPlayerWidget> {
+  VideoPlayerController? _controller;
+  bool _initialized = false;
+  bool _failed = false;
+  bool _muted = false;
+  bool _wasPlaying = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _init();
+  }
+
+  Future<void> _init() async {
+    final src = widget.item.effectiveSource;
+    if (src == null || src.isEmpty) {
+      setState(() => _failed = true);
+      return;
+    }
+    try {
+      final VideoPlayerController c;
+      if (src.startsWith('http')) {
+        c = VideoPlayerController.networkUrl(Uri.parse(src));
+      } else {
+        final path = src.startsWith('file://') ? src.substring(7) : src;
+        c = VideoPlayerController.file(File(path));
+      }
+      _controller = c;
+      await c.initialize();
+      if (mounted) {
+        setState(() => _initialized = true);
+        c.setLooping(true);
+        c.play();
+      }
+    } catch (e) {
+      logger.w('Видео недоступно: $e');
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  String _fmt(Duration d) {
+    final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_failed) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.videocam_off, color: Colors.white54, size: 64),
+          const SizedBox(height: 12),
+          Text(
+            'Видео недоступно на этой платформе\n(смотрите на телефоне или в вебе)',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: 13),
+          ),
+        ],
+      );
+    }
+    if (!_initialized || _controller == null) {
+      return const Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CircularProgressIndicator(color: Colors.white),
+          SizedBox(height: 12),
+          Text('Загрузка видео…', style: TextStyle(color: Colors.white54)),
+        ],
+      );
+    }
+    final c = _controller!;
+    return AspectRatio(
+      aspectRatio: c.value.aspectRatio,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          GestureDetector(
+            onTap: () {
+              setState(() {
+                c.value.isPlaying ? c.pause() : c.play();
+              });
+            },
+            child: VideoPlayer(c),
+          ),
+
+          // Центральная кнопка play/pause
+          if (widget.showControls)
+            GestureDetector(
+              onTap: () => setState(() => c.value.isPlaying ? c.pause() : c.play()),
+              child: Container(
+                decoration: const BoxDecoration(
+                  color: Colors.black45,
+                  shape: BoxShape.circle,
+                ),
+                padding: const EdgeInsets.all(16),
+                child: Icon(
+                  c.value.isPlaying ? Icons.pause : Icons.play_arrow,
+                  color: Colors.white,
+                  size: 44,
+                ),
+              ),
+            ),
+
+          // Нижняя панель: перемотка, время, звук
+          if (widget.showControls)
+            Positioned(
+              left: 0, right: 0, bottom: 8,
+              child: ValueListenableBuilder(
+                valueListenable: c,
+                builder: (context, VideoPlayerValue v, _) {
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      VideoProgressIndicator(
+                        c,
+                        allowScrubbing: true,
+                        colors: const VideoProgressColors(
+                          playedColor: Colors.white,
+                          backgroundColor: Colors.white24,
+                          bufferedColor: Colors.white38,
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Row(
+                          children: [
+                            Text(
+                              '${_fmt(v.position)} / ${_fmt(v.duration)}',
+                              style: const TextStyle(color: Colors.white, fontSize: 12),
+                            ),
+                            const Spacer(),
+                            GestureDetector(
+                              onTap: () => setState(() {
+                                _muted = !_muted;
+                                c.setVolume(_muted ? 0 : 1);
+                              }),
+                              child: Icon(
+                                _muted ? Icons.volume_off : Icons.volume_up,
+                                color: Colors.white, size: 20,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class MediaItem {
   final String id;
   final MediaType type;
@@ -212,6 +383,14 @@ class MediaItem {
     this.thumbnailUrl,
     this.localPath,
   });
+
+  /// Источник для показа: локальный файл приоритетнее (не тратит трафик),
+  /// затем сетевой URL.
+  String? get effectiveSource {
+    final lp = localPath;
+    if (lp != null && lp.isNotEmpty) return lp;
+    return url;
+  }
 }
 
 enum MediaType { image, video }

@@ -61,7 +61,10 @@ flutter pub get
 if [ -f ios/Runner/Info.plist ] && command -v /usr/libexec/PlistBuddy >/dev/null; then
   /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string Требуется для сканирования QR-кода собеседника (ЧАРО-ID)" ios/Runner/Info.plist 2>/dev/null \
     || /usr/libexec/PlistBuddy -c "Set :NSCameraUsageDescription Требуется для сканирования QR-кода собеседника (ЧАРО-ID)" ios/Runner/Info.plist
-  echo 'patched ios/Runner/Info.plist (NSCameraUsageDescription)'
+  # Телефонная книга (кто из друзей уже в ЧАРО)
+  /usr/libexec/PlistBuddy -c "Add :NSContactsUsageDescription string Требуется, чтобы показать, кто из вашей телефонной книги уже в ЧАРО" ios/Runner/Info.plist 2>/dev/null \
+    || /usr/libexec/PlistBuddy -c "Set :NSContactsUsageDescription Требуется, чтобы показать, кто из вашей телефонной книги уже в ЧАРО" ios/Runner/Info.plist
+  echo 'patched ios/Runner/Info.plist (NSCameraUsageDescription, NSContactsUsageDescription)'
 fi
 
 # Linux: tray_manager использует устаревший app_indicator — гасим -Werror

@@ -8,7 +8,9 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../shared/widgets/phone_field.dart';
 import '../bloc/auth_bloc.dart';
 
-/// Экран входа — телефон / email / OAuth
+/// Регистрация: имя и номер телефона — как в привычных мессенджерах.
+/// Сервера у ЧАРО нет: аккаунт создаётся на устройстве, а номер
+/// (в виде хеша) публикуется в каталог, чтобы знакомые нашли вас.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -16,36 +18,41 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen>
-    with SingleTickerProviderStateMixin {
-  late TabController _tabController;
+class _LoginScreenState extends State<LoginScreen> {
+  final _nameController = TextEditingController();
   final _phoneFieldKey = GlobalKey<PhoneFieldState>();
-  final _emailController = TextEditingController();
-  final _formKey = GlobalKey<FormState>();
-
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(length: 2, vsync: this);
-  }
 
   @override
   void dispose() {
-    _tabController.dispose();
-    _emailController.dispose();
+    _nameController.dispose();
     super.dispose();
+  }
+
+  void _submit() {
+    final name = _nameController.text.trim();
+    final phone = _phoneFieldKey.currentState?.fullNumber ?? '';
+    if (name.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Введите имя')),
+      );
+      return;
+    }
+    if ((_phoneFieldKey.currentState?.isEmpty ?? true) ||
+        phone.replaceAll(RegExp(r'\D'), '').length < 10) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Введите номер телефона')),
+      );
+      return;
+    }
+    context.read<AuthBloc>().add(
+          AuthLocalSignupRequested(name: name, phone: phone),
+        );
   }
 
   @override
   Widget build(BuildContext context) {
     return BlocListener<AuthBloc, AuthState>(
       listener: (context, state) {
-        if (state is AuthOtpSent) {
-          context.go('/verify', extra: {
-            'identifier': state.identifier,
-            'method': state.method,
-          });
-        }
         if (state is AuthAuthenticated) {
           context.go('/chats');
         }
@@ -60,238 +67,109 @@ class _LoginScreenState extends State<LoginScreen>
       },
       child: Scaffold(
         body: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SizedBox(height: 60),
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: 40),
 
-                // Логотип — premium gradient container
-                Center(
-                  child: Container(
-                    width: 80,
-                    height: 80,
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [context.colors.primary, context.colors.secondary],
-                      ),
-                      borderRadius: BorderRadius.circular(24),
-                      boxShadow: [
-                        BoxShadow(
-                          color: context.colors.primary.withOpacity(0.3),
-                          blurRadius: 16,
-                          offset: const Offset(0, 6),
+                  // Логотип
+                  Center(
+                    child: Container(
+                      width: 80,
+                      height: 80,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [context.colors.primary, context.colors.secondary],
                         ),
-                      ],
-                    ),
-                    child: const Icon(
-                      Icons.bolt,
-                      color: Colors.white,
-                      size: 48,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 24),
-
-                // Название
-                Text(
-                  AppConstants.appName,
-                  style: context.typography.headlineLarge,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Быстрый. Приватный. Мощный.',
-                  style: context.typography.bodyMedium?.copyWith(
-                    color: context.colors.onSurface.withOpacity(0.6),
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 48),
-
-                // Табы: Телефон / Email
-                TabBar(
-                  controller: _tabController,
-                  tabs: const [
-                    Tab(text: 'Телефон'),
-                    Tab(text: 'Email'),
-                  ],
-                ),
-                const SizedBox(height: 24),
-
-                // Форма
-                Form(
-                  key: _formKey,
-                  child: SizedBox(
-                    height: 80,
-                    child: TabBarView(
-                      controller: _tabController,
-                      children: [
-                        // Телефон: код страны подставляется автоматически
-                        PhoneField(
-                          key: _phoneFieldKey,
-                          onSubmitted: (_) => _onLogin(),
-                        ),
-
-                        // Email
-                        TextFormField(
-                          controller: _emailController,
-                          keyboardType: TextInputType.emailAddress,
-                          decoration: const InputDecoration(
-                            hintText: 'you@example.com',
-                            prefixIcon: Icon(Icons.email_outlined),
+                        borderRadius: BorderRadius.circular(24),
+                        boxShadow: [
+                          BoxShadow(
+                            color: context.colors.primary.withOpacity(0.3),
+                            blurRadius: 16,
+                            offset: const Offset(0, 6),
                           ),
-                          validator: (v) =>
-                              (v == null || !v.contains('@'))
-                                  ? 'Введите корректный email'
-                                  : null,
-                        ),
-                      ],
+                        ],
+                      ),
+                      child: const Icon(
+                        Icons.bolt,
+                        color: Colors.white,
+                        size: 48,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 24),
-
-                // Кнопка входа
-                BlocBuilder<AuthBloc, AuthState>(
-                  builder: (context, state) {
-                    final isLoading = state is AuthLoading;
-                    return FilledButton(
-                      onPressed: isLoading ? null : _onLogin,
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(double.infinity, 52),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                      ),
-                      child: isLoading
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Text('Продолжить'),
-                    );
-                  },
-                ),
-                const SizedBox(height: 32),
-
-                // Разделитель
-                Row(
-                  children: [
-                    const Expanded(child: Divider()),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Text(
-                        'или',
-                        style: context.typography.bodySmall,
-                      ),
+                  const SizedBox(height: 24),
+                  Text(
+                    AppConstants.appName,
+                    style: context.typography.headlineLarge,
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Введите имя и номер телефона — как в привычном мессенджере',
+                    style: context.typography.bodyMedium?.copyWith(
+                      color: context.colors.onSurface.withOpacity(0.6),
                     ),
-                    const Expanded(child: Divider()),
-                  ],
-                ),
-                const SizedBox(height: 32),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 40),
 
-                // OAuth кнопки
-                _OAuthButton(
-                  icon: Icons.g_mobiledata,
-                  label: 'Войти через Google',
-                  onTap: () => context.read<AuthBloc>().add(
-                        AuthOAuthRequested(provider: 'google'),
-                      ),
-                ),
-                const SizedBox(height: 12),
-                _OAuthButton(
-                  icon: Icons.apple,
-                  label: 'Войти через Apple',
-                  onTap: () => context.read<AuthBloc>().add(
-                        AuthOAuthRequested(provider: 'apple'),
-                      ),
-                ),
-                const SizedBox(height: 12),
-                _OAuthButton(
-                  icon: Icons.group,
-                  label: 'Войти через VK',
-                  onTap: () => context.read<AuthBloc>().add(
-                        AuthOAuthRequested(provider: 'vk'),
-                      ),
-                ),
-                const SizedBox(height: 12),
-                _OAuthButton(
-                  icon: Icons.cloud_off_outlined,
-                  label: 'Автономный режим — без сервера',
-                  onTap: () => context.read<AuthBloc>().add(
-                        AuthAutonomousLoginRequested(),
-                      ),
-                ),
-                const SizedBox(height: 32),
+                  TextField(
+                    controller: _nameController,
+                    textCapitalization: TextCapitalization.words,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(
+                      hintText: 'Ваше имя',
+                      prefixIcon: Icon(Icons.person_outline),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  PhoneField(
+                    key: _phoneFieldKey,
+                    onSubmitted: (_) => _submit(),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'По номеру вас найдут знакомые из телефонной книги',
+                    style: context.typography.bodySmall?.copyWith(
+                      color: context.colors.onSurface.withOpacity(0.5),
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 24),
 
-                // Регистрация
-                TextButton(
-                  onPressed: () => context.go('/register'),
-                  child: const Text('Нет аккаунта? Зарегистрироваться'),
-                ),
-                const SizedBox(height: 8),
-
-                // Восстановление аккаунта (ФЗ-152 Art.9, GDPR Art.17 — 30-дневный recovery)
-                TextButton(
-                  onPressed: () => context.go('/auth/recover'),
-                  child: const Text('Восстановить удалённый аккаунт'),
-                ),
-              ],
+                  BlocBuilder<AuthBloc, AuthState>(
+                    builder: (context, state) {
+                      final isLoading = state is AuthLoading;
+                      return FilledButton(
+                        onPressed: isLoading ? null : _submit,
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(double.infinity, 52),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16)),
+                        ),
+                        child: isLoading
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Text('Продолжить'),
+                      );
+                    },
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  void _onLogin() {
-    if (!_formKey.currentState!.validate()) return;
-
-    final isPhone = _tabController.index == 0;
-    if (isPhone && (_phoneFieldKey.currentState?.isEmpty ?? true)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Введите номер телефона')),
-      );
-      return;
-    }
-    final identifier = isPhone
-        ? (_phoneFieldKey.currentState?.fullNumber ?? '')
-        : _emailController.text.trim();
-
-    context.read<AuthBloc>().add(
-          AuthLoginRequested(
-            identifier: identifier,
-            method: isPhone ? 'phone' : 'email',
-          ),
-        );
-  }
-}
-
-class _OAuthButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  const _OAuthButton({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return OutlinedButton.icon(
-      onPressed: onTap,
-      icon: Icon(icon, size: 20),
-      label: Text(label),
-      style: OutlinedButton.styleFrom(
-        padding: const EdgeInsets.symmetric(vertical: 12),
       ),
     );
   }

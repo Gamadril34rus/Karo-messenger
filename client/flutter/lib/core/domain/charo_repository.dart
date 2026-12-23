@@ -4,7 +4,6 @@ import '../../features/chat/data/message_item.dart';
 import '../../features/contacts/data/contact_item.dart';
 import '../../features/calls/data/call_item.dart';
 import '../../features/stories/data/story_item.dart';
-import '../../features/nearby/data/nearby_user.dart';
 import '../../features/ai_assistant/data/ai_message.dart';
 import '../network/api_client.dart';
 
@@ -82,6 +81,15 @@ abstract class CharoRepository {
 
   Future<void> syncContacts(List<String> phones);
 
+  /// Кто из номеров телефонной книги уже в ЧАРО (только чтение).
+  Future<List<PhoneUser>> lookupPhones(List<String> phones);
+
+  /// Найти пользователя по номеру телефона (вместо пересылки ЧАРО-ID).
+  Future<List<PhoneUser>> findByPhone(String phone);
+
+  /// Опубликовать свой ЧАРО-ID (npub1…), чтобы друзья нашли вас по номеру.
+  Future<void> publishNostrNpub(String npub);
+
   Future<void> blockUser(String userId);
 
   Future<void> unblockUser(String userId);
@@ -123,10 +131,6 @@ abstract class CharoRepository {
   // ─── Search ────────────────────────────────────────────────────
 
   Future<SearchResult> search(String query);
-
-  // ─── Nearby ────────────────────────────────────────────────────
-
-  Future<List<NearbyUser>> getNearbyUsers(double lat, double lng, {int radius = 1000});
 
   // ─── AI ────────────────────────────────────────────────────────
 

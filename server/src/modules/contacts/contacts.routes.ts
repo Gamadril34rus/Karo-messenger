@@ -24,6 +24,12 @@ const syncSchema = z.object({
   phones: z.array(z.string()).min(1).max(1000),
 });
 
+// Пакетная проверка телефонной книги: кто из номеров уже в ЧАРО
+// (только чтение — ничего не добавляет; для добавления есть /sync)
+const lookupSchema = z.object({
+  phones: z.array(z.string()).min(1).max(1000),
+});
+
 const blockSchema = z.object({
   userId: z.string().uuid(),
 });
@@ -90,6 +96,38 @@ export async function contactsRoutes(fastify: FastifyInstance) {
   });
 
   // POST /contacts/sync — Синхронизация телефонной книги
+  // POST /contacts/lookup — Кто из номеров уже в ЧАРО (без добавления):
+  // на вход — номера из телефонной книги, на выход — совпавшие пользователи
+  // с ЧАРО-ID, чтобы можно было сразу писать через интернет
+  fastify.post('/lookup', {}, async (request, reply) => {
+    const { phones } = validateBody(lookupSchema, request.body);
+
+    const digits = new Set<string>();
+    for (const p of phones) {
+      let d = p.replace(/\D/g, '');
+      if (!d) continue;
+      if (d.length === 11 && d.startsWith('8')) d = '7' + d.slice(1);
+      if (d.length >= 10) digits.add(d.slice(-10));
+    }
+    if (digits.size === 0) return reply.send({ users: [] });
+
+    const users = await prisma.user.findMany({
+      where: { status: 'ACTIVE' },
+      select: {
+        id: true, username: true, displayName: true, avatarUrl: true,
+        phone: true, nostrNpub: true, isOnline: true,
+      },
+      take: 1000,
+    });
+    const matched = users.filter(u => {
+      const d = (u.phone ?? '').replace(/\D/g, '');
+      if (!d) return false;
+      const norm = d.length === 11 && d.startsWith('8') ? '7' + d.slice(1) : d;
+      return digits.has(norm.length >= 10 ? norm.slice(-10) : norm);
+    });
+    return reply.send({ users: matched });
+  });
+
   fastify.post('/sync', {}, async (request, reply) => {
     const userId = request.userId!;
     const { phones } = validateBody(syncSchema, request.body);

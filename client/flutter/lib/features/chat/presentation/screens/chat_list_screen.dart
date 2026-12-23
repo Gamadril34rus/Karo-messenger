@@ -99,16 +99,6 @@ class _ChatListScreenState extends State<ChatListScreen> {
             ? []
             : [
                 IconButton(
-                  icon: const Icon(Icons.public),
-                  tooltip: 'Интернет-связь — через любой город, без сервера',
-                  onPressed: () => context.go('/internet'),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.wifi_tethering),
-                  tooltip: 'Люди рядом — напрямую, без сервера',
-                  onPressed: () => context.go('/direct'),
-                ),
-                IconButton(
                   icon: const Icon(Icons.search),
                   tooltip: 'Поиск',
                   onPressed: () => context.go('/search'),
@@ -239,7 +229,8 @@ class _ChatListScreenState extends State<ChatListScreen> {
                 icon: Icons.person_add_outlined,
                 iconColor: context.colors.primary,
                 title: 'Новый чат',
-                onTap: () { Navigator.pop(ctx); context.go('/create-chat', extra: {'chatType': 'private'}); },
+                subtitle: 'Из контактов телефона',
+                onTap: () { Navigator.pop(ctx); context.go('/contacts'); },
               ),
               CharoTile(
                 icon: Icons.group_add_outlined,

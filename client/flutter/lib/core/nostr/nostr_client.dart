@@ -159,6 +159,14 @@ class NostrClient {
     return subId;
   }
 
+  /// Отписаться (CLOSE): для разовых запросов-поисков.
+  void unsubscribe(String subId) {
+    _subscriptions.remove(subId);
+    for (final r in relays) {
+      if (r.isConnected) r.send(['CLOSE', subId]);
+    }
+  }
+
   /// Опубликовать событие на всех подключённых релеях.
   /// Возвращает число релеев, подтвердивших приём (OK).
   Future<int> publish(Map<String, dynamic> event,

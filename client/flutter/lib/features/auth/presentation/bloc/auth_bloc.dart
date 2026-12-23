@@ -116,8 +116,17 @@ final class Auth2faVerifyRequested extends AuthEvent {
 /// Выход
 final class AuthLogoutRequested extends AuthEvent {}
 
-/// Вход в автономный режим — без сервера (локальная сессия + демо-данные)
-final class AuthAutonomousLoginRequested extends AuthEvent {}
+/// Регистрация локального аккаунта: имя и телефон. Сервера у ЧАРО нет —
+/// аккаунт живёт на устройстве, связь идёт через Nostr-релеи.
+final class AuthLocalSignupRequested extends AuthEvent {
+  final String name;
+  final String phone;
+
+  AuthLocalSignupRequested({required this.name, required this.phone});
+
+  @override
+  List<Object?> get props => [name, phone];
+}
 
 /// Удаление аккаунта
 final class AuthDeleteAccountRequested extends AuthEvent {
@@ -252,7 +261,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     on<AuthRegisterRequested>(_onRegisterRequested);
     on<AuthOAuthRequested>(_onOAuthRequested);
     on<AuthLogoutRequested>(_onLogoutRequested);
-    on<AuthAutonomousLoginRequested>(_onAutonomousLoginRequested);
+    on<AuthLocalSignupRequested>(_onLocalSignupRequested);
     on<AuthDeleteAccountRequested>(_onDeleteAccountRequested);
     on<AuthRefreshRequested>(_onRefreshRequested);
     on<AuthAccountRecoveryRequested>(_onAccountRecoveryRequested);
@@ -268,9 +277,9 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     try {
       var token = await _secureStorage.getAccessToken();
 
-      // Автономный режим мог «потерять» маркер в secure storage
+      // Локальная сессия могла «потерять» маркер в secure storage
       // (Keystore недоступен, восстановление бэкапа) — восстанавливаем
-      // сессию по флагу в SharedPreferences и продолжаем без сервера.
+      // по флагу в SharedPreferences и продолжаем без сервера.
       if (token == null || token.isEmpty) {
         await AutonomousService.restoreSession(_secureStorage);
         token = await _secureStorage.getAccessToken();
@@ -292,7 +301,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
           AuthAuthenticated(
             userId: AutonomousService.localUserId,
             username: 'me',
-            displayName: 'Я',
+            displayName: await AutonomousService.profileName(),
           ),
         );
         return;
@@ -467,28 +476,41 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     emit(AuthUnauthenticated());
   }
 
-  /// Автономный вход: локальная сессия + демо-данные, без сервера.
-  Future<void> _onAutonomousLoginRequested(
-    AuthAutonomousLoginRequested event,
+  /// Локальная регистрация: имя и телефон, сессия на устройстве.
+  /// Номер публикуется (в виде хеша) в каталог на Nostr-релеях —
+  /// по нему вас найдут знакомые из телефонной книги.
+  Future<void> _onLocalSignupRequested(
+    AuthLocalSignupRequested event,
     Emitter<AuthState> emit,
   ) async {
+    final name = event.name.trim();
+    if (name.isEmpty) {
+      emit(AuthError(message: 'Введите имя'));
+      return;
+    }
+    if (event.phone.replaceAll(RegExp(r'\D'), '').length < 10) {
+      emit(AuthError(message: 'Введите номер телефона'));
+      return;
+    }
     emit(AuthLoading());
     try {
       // Общий синглтон БД из DI — тот же инстанс, что у блоков экранов
       await AutonomousService.enter(
         _secureStorage,
         GetIt.instance<db.AppDatabase>(),
+        name: name,
+        phone: event.phone.replaceAll(RegExp(r'\D'), ''),
       );
       emit(
         AuthAuthenticated(
           userId: AutonomousService.localUserId,
           username: 'me',
-          displayName: 'Я',
+          displayName: name,
         ),
       );
     } catch (e) {
-      logger.e('Autonomous login error: $e');
-      emit(AuthError(message: 'Не удалось запустить автономный режим'));
+      logger.e('Local signup error: $e');
+      emit(AuthError(message: 'Не удалось создать аккаунт'));
     }
   }
 

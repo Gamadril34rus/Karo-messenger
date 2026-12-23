@@ -28,6 +28,15 @@ void main() {
   late MockCharoRepository repository;
   late MockAppDatabase localDb;
 
+  setUpAll(() {
+    // mocktail нужен образец не-примитивного типа для any()
+    registerFallbackValue(LocalContactsCompanion.insert(
+      id: 'fallback',
+      userId: 'fallback',
+      contactUserId: 'fallback',
+    ));
+  });
+
   setUp(() {
     repository = MockCharoRepository();
     localDb = MockAppDatabase();
@@ -35,6 +44,10 @@ void main() {
     when(() => repository.addContact(any())).thenAnswer((_) async {});
     when(() => repository.deleteContact(any())).thenAnswer((_) async {});
     when(() => repository.syncContacts(any())).thenAnswer((_) async {});
+    // Локальная БД — единственный источник контактов
+    when(() => localDb.getAllContacts()).thenAnswer((_) async => <LocalContact>[]);
+    when(() => localDb.insertContact(any())).thenAnswer((_) async {});
+    when(() => localDb.deleteContact(any())).thenAnswer((_) async {});
   });
 
   group('ContactsBloc', () {
@@ -79,34 +92,31 @@ void main() {
       bloc.close();
     });
 
-    test('ContactDeleted removes from list', () async {
+    test('ContactDeleted удаляет из локальной БД', () async {
       final bloc = ContactsBloc(repository: repository, localDb: localDb);
 
-      // Load first
       bloc.add(ContactsLoadRequested());
       await Future.delayed(const Duration(milliseconds: 100));
 
-      // Delete
       bloc.add(ContactDeleted(userId: 'user1'));
       await Future.delayed(const Duration(milliseconds: 100));
 
-      final loadedState = bloc.state;
-      expect(loadedState, isA<ContactsLoaded>());
-      if (loadedState is ContactsLoaded) {
-        expect(loadedState.contacts.any((c) => c.userId == 'user1'), isFalse);
-        expect(loadedState.contacts.length, 1);
-      }
+      verify(() => localDb.deleteContact('user1')).called(1);
+      expect(bloc.state, isA<ContactsLoaded>());
 
       bloc.close();
     });
 
-    test('ContactsSyncRequested triggers reload', () async {
+    test('ContactAdded с npub сохраняет контакт локально и перезагружает',
+        () async {
       final bloc = ContactsBloc(repository: repository, localDb: localDb);
 
-      bloc.add(ContactsSyncRequested());
+      bloc.add(ContactAdded(
+        identifier: 'npub1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq',
+        name: 'Тест Друг',
+      ));
       await Future.delayed(const Duration(milliseconds: 200));
 
-      // Should have loaded after sync
       expect(bloc.state, isA<ContactsLoaded>());
 
       bloc.close();

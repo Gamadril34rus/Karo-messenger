@@ -8,7 +8,6 @@ import 'package:charo_messenger/features/chat/data/message_item.dart';
 import 'package:charo_messenger/features/contacts/data/contact_item.dart';
 import 'package:charo_messenger/features/calls/data/call_item.dart';
 import 'package:charo_messenger/features/stories/data/story_item.dart';
-import 'package:charo_messenger/features/nearby/data/nearby_user.dart';
 
 /// Mock CharoRepository for testing
 class _MockRepository implements CharoRepository {
@@ -119,6 +118,9 @@ class _MockRepository implements CharoRepository {
   @override Future<void> addContact(String identifier) async {}
   @override Future<void> deleteContact(String userId) async {}
   @override Future<void> syncContacts(List<String> phones) async {}
+  @override Future<List<PhoneUser>> lookupPhones(List<String> phones) async => [];
+  @override Future<List<PhoneUser>> findByPhone(String phone) async => [];
+  @override Future<void> publishNostrNpub(String npub) async {}
   @override Future<void> blockUser(String userId) async {}
   @override Future<void> unblockUser(String userId) async {}
   @override Future<List<CallItem>> getCallsHistory() async => [];
@@ -134,7 +136,6 @@ class _MockRepository implements CharoRepository {
   @override Future<void> updateNotifications(Map<String, dynamic> data) async {}
   @override Future<void> updateAppearance(Map<String, dynamic> data) async {}
   @override Future<SearchResult> search(String query) async => const SearchResult();
-  @override Future<List<NearbyUser>> getNearbyUsers(double lat, double lng, {int radius = 1000}) async => [];
   @override Future<AiChatResult> sendAiMessage(String message, {String? conversationId}) async => const AiChatResult(conversationId: '', content: '');
   @override Future<String> summarizeChat(String chatId) async => '';
   @override Future<Map<String, dynamic>> exportData() async => {};

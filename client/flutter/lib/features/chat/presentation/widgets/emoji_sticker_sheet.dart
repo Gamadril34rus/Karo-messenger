@@ -45,18 +45,86 @@ class EmojiStickerSheet extends StatefulWidget {
 
 class _EmojiStickerSheetState extends State<EmojiStickerSheet>
     with SingleTickerProviderStateMixin {
-  static const List<String> _emojis = [
-    '😀','😂','😍','🥰','😎','🤔','😢','😡','👍','👎','❤️','🔥','🎉','✨','💯','🙏',
-    '🤣','😘','😊','🥺','😤','🤗','😏','🤭','👋','✌️','🤞','💪','🫶','👀','💀','🤡',
-    '🤜💥','😭','🥳','😈','👻','🎃','☠️','🤖','👽','💩','🐱','🐶','🦊','🐼','🐨','🥰',
-    '🌈','⭐','🌙','☀️','🌊','🎵','🎶','🎸','🎮','⚽','🏀','🎯','🏆','🥇','🎖️','🏅',
-  ];
+  /// Эмодзи по группам (в духе Telegram): 8 категорий, 300+ символов.
+  /// Вкладка «Эмодзи» вставляет символы в поле ввода.
+  static const Map<String, List<String>> _emojiGroups = {
+    '😀': [
+      '😀','😃','😄','😁','😆','😅','🤣','😂','🙂','🙃','😉','😊','😇','🥰','😍','🤩',
+      '😘','😗','😚','😙','🥲','😋','😛','😜','🤪','😝','🤑','🤗','🤭','🤫','🤔','🤐',
+      '🤨','😐','😑','😶','😏','😒','🙄','😬','😮','😴','🤥','😌','😔','😪','🤤','😷',
+    ],
+    '👋': [
+      '👋','🤚','🖐️','✋','🖖','👌','🤌','🤏','✌️','🤞','🫰','🤟','🤘','🤙','👈','👉',
+      '👆','👇','☝️','👍','👎','✊','👊','🤛','🤜','👏','🙌','🫶','👐','🤲','🤝','🙏',
+      '💪','🦾','🦵','🦶','👂','👃','🧠','🫀','👀','👁️','👅','👄','🫡','🫠','🫢','🫣',
+    ],
+    '🐶': [
+      '🐶','🐱','🐭','🐹','🐰','🦊','🐻','🐼','🐨','🐯','🦁','🐮','🐷','🐸','🐵','🙈',
+      '🙉','🙊','🐒','🦆','🦅','🦉','🦇','🐺','🐗','🐴','🦄','🐝','🐛','🦋','🐌','🐞',
+      '🐜','🪰','🕷️','🦂','🐢','🐍','🦎','🦖','🦕','🐙','🦑','🦐','🦞','🦀','🐡','🐠',
+    ],
+    '🍎': [
+      '🍏','🍎','🍐','🍊','🍋','🍌','🍉','🍇','🍓','🫐','🍈','🍒','🍑','🥭','🍍','🥥',
+      '🥝','🍅','🍆','🥑','🥦','🥬','🥒','🌶️','🌽','🥕','🧄','🧅','🥔','🍠','🥐','🥯',
+      '🍞','🥖','🧀','🥚','🍳','🧇','🥞','🧈','🍗','🍖','🌭','🍔','🍟','🍕','🥪','🌮',
+      '🌯','🥗','🍝','🍜','🍲','🍣','🍱','🍛','🍚','🍘','🍥','🥟','🍤','🍦','🍰','🎂',
+    ],
+    '⚽': [
+      '⚽','🏀','🏈','⚾','🥎','🎾','🏐','🏉','🥏','🎱','🪀','🏓','🏸','🏒','🏑','🥍',
+      '🏏','🥅','⛳','🪁','🏹','🎣','🤿','🥊','🥋','🎽','🛹','🛼','🛷','⛸️','🥌','🎿',
+      '⛷️','🏂','🚴','🚵','🧗','🏇','🏊','🏄','🚣','🧘','🏃','🚶','💃','🕺','🤸','🤾',
+    ],
+    '🚗': [
+      '🚗','🚕','🚙','🚌','🚎','🏎️','🚓','🚑','🚒','🚐','🛻','🚚','🚛','🚜','🛵','🏍️',
+      '🚲','🛴','🚨','🚔','🚍','🚘','🚖','🚡','🚠','🚟','🚃','🚋','🚞','🚝','🚄','🚅',
+      '✈️','🛫','🛬','🛩️','🚀','🛸','🚁','⛵','🚤','🛥️','🛳️','⚓','🗺️','🧭','🏔️','🌋',
+    ],
+    '💡': [
+      '⌚','📱','💻','⌨️','🖥️','🖨️','🖱️','💽','💾','💿','📀','📷','📸','📹','🎥','📞',
+      '☎️','📟','📠','📺','📻','🎙️','🎚️','🎛️','🧭','⏱️','⏰','⏳','📡','🔋','🔌','💡',
+      '🔦','🕯️','🧯','🛢️','💸','💵','💰','💳','💎','⚖️','🔧','🔨','⚒️','🛠️','⛏️','🔩',
+      '🧲','🔫','💣','🧨','🪓','🔪','🗡️','🛡️','🚬','⚰️','⚱️','🔮','📿','🧿','💈','🪄',
+    ],
+    '❤️': [
+      '❤️','🩷','🧡','💛','💚','💙','🩵','💜','🖤','🩶','🤍','🤎','❤️‍🔥','❤️‍🩹','💔','❣️',
+      '💕','💞','💓','💗','💖','💘','💝','💟','☮️','✝️','☪️','🕉️','☸️','✡️','🔯','🕎',
+      '☯️','☦️','⛎','♈','♉','♊','♋','♌','♍','♎','♏','♐','♑','♒','♓','🆔',
+      '⚛️','🉑','☢️','☣️','📴','📳','🈶','🈚','🈸','🈺','🈷️','✴️','🆚','💮','💯','🔊',
+    ],
+    '🎉': [
+      '🎉','🎊','🎈','🎁','🎀','🪄','🪅','🎃','👻','💀','☠️','👽','🤖','😺','😸','😹',
+      '😻','😼','😽','🙀','😿','😾','🫠','🤡','🥳','🥸','😈','🕺','🎪','🎭','🎨','🎬','🎤',
+      '🎧','🎼','🎹','🥁','🎷','🎺','🎸','🪕','🎻','🎲','♟️','🎯','🎳','🎮','🎰','🧩',
+    ],
+    '😄': [
+      '🥱','🥴','🤮','🤢','🤧','🤒','🤕','😷','🤯','🥳','🥸','🧐','😕','😟','🙁','☹️',
+      '😣','😖','😫','😩','🥺','😢','😭','😤','😠','😡','🤬','🫡','🫢','🫣','🤫','🫥',
+      '😵','😰','😨','😧','😦','🙄','😲','🫤','😳','🥵','🥶','😱','😎','🤠','🤪','🫨',
+      '😵‍💫','🤍','🖤','🩶','💪','🫶','🤝','🙏','🙌','👏','🫡','🫰','🫵','🤌','🤏','🫱',
+    ],
+    '🇷🇺': [
+      '🇷🇺','🇺🇦','🇰🇿','🇧🇾','🇺🇸','🇬🇧','🇩🇪','🇫🇷','🇮🇹','🇪🇸','🇵🇱','🇹🇷','🇨🇳','🇯🇵','🇰🇷','🇮🇳',
+      '🇧🇷','🇦🇷','🇲🇽','🇨🇦','🇦🇺','🇳🇿','🇮🇱','🇦🇪','🇪🇬','🇿🇦','🇳🇬','🇰🇪','🇪🇹','🇮🇷','🇮🇶','🇸🇦',
+      '🇵🇰','🇧🇩','🇹🇭','🇻🇳','🇮🇩','🇲🇾','🇵🇭','🇸🇬','🇰🇭','🇱🇦','🇲🇲','🇰🇬','🇺🇿','🇹🇯','🇦🇲','🇬🇪',
+      '🇦🇿','🇹🇲','🇲🇳','🇫🇮','🇸🇪','🇳🇴','🇩🇰','🇳🇱','🇧🇪','🇨🇭','🇦🇹','🇵🇹','🇬🇷','🇨🇿','🇸🇰','🇭🇺',
+    ],
+    '⚙️': [
+      '♻️','⚠️','🚫','🔞','📚','✏️','📎','📌','🔗','🖊️','💼','🗓️','📅','⏳','⌛','🕐',
+      '📡','🔒','🔓','🔑','🛡️','⚔️','🧠','🫁','🦷','🦴','🧬','🔬','🩺','💉','💊','🩹',
+      '🚑','🚒','🚓','🚔','🚦','🚧','⚓','🛟','🧯','🪝','🧰','🧲','🩻','🧪','🧫','🧴',
+      '🧷','⚙️','🪛','🔨','🪚','🧱','🪨','🕯️','🪔','🧨','🎈','🧧','🎏','🎋','🎍','🪩',
+    ],
+  };
+
+  static int get _emojiTotal =>
+      _emojiGroups.values.map((g) => g.length).reduce((a, b) => a + b);
 
   /// Наборы стикеров: каталог → (имя, иконка)
   static const Map<String, Map<String, String>> _packMeta = {
     'charo_animals': {'name': 'Животные', 'icon': '🦊'},
     'charo_basics': {'name': 'Основные', 'icon': '✨'},
     'charo_cats': {'name': 'Котики', 'icon': '🐱'},
+    'charo_cat_meme': {'name': 'Кот-Мемолог', 'icon': '😼'},
     'charo_emotions': {'name': 'Эмоции', 'icon': '😄'},
     'charo_food': {'name': 'Еда', 'icon': '🍕'},
     'charo_food_ru': {'name': 'Русская еда', 'icon': '🥟'},
@@ -64,9 +132,12 @@ class _EmojiStickerSheetState extends State<EmojiStickerSheet>
     'charo_holidays': {'name': 'Праздники', 'icon': '🎉'},
     'charo_love': {'name': 'Любовь', 'icon': '❤️'},
     'charo_meme': {'name': 'Мемы', 'icon': '💀'},
+    'charo_memes': {'name': 'Мемы ЧАРО', 'icon': '🤣'},
     'charo_nature': {'name': 'Природа', 'icon': '🌿'},
+    'charo_panda': {'name': 'Пандочка', 'icon': '🐼'},
     'charo_retro': {'name': 'Ретро', 'icon': '📻'},
     'charo_travel': {'name': 'Путешествия', 'icon': '✈️'},
+    'charo_utya': {'name': 'Утя ЧАРО', 'icon': '🐤'},
     'charo_weather': {'name': 'Погода', 'icon': '⛅'},
     'charo_work': {'name': 'Работа', 'icon': '💼'},
   };
@@ -97,10 +168,17 @@ class _EmojiStickerSheetState extends State<EmojiStickerSheet>
       final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
       final byPack = <String, List<String>>{};
       for (final asset in manifest.listAssets()) {
+        // 'assets/stickers/<набор>/<файл>.png' → набор = parts[2]
         if (!asset.startsWith('assets/stickers/')) continue;
         final parts = asset.split('/');
-        if (parts.length < 3) continue; // сам каталог — не файл
-        final packDir = parts[1];
+        if (parts.length < 4) continue; // сам каталог — не файл стикера
+        // Только картинки: в каталоге лежат и служебные manifest.json / pack.json —
+        // без фильтра они попадали в сетку пустыми ячейками.
+        final ext = asset.lastIndexOf('.');
+        if (ext == -1 || !const ['.png', '.webp', '.gif', '.jpg'].contains(asset.substring(ext).toLowerCase())) {
+          continue;
+        }
+        final packDir = parts[2];
         byPack.putIfAbsent(packDir, () => []).add(asset);
       }
       final packs = byPack.entries
@@ -165,8 +243,37 @@ class _EmojiStickerSheetState extends State<EmojiStickerSheet>
     );
   }
 
-  // ─── Эмодзи ────────────────────────────────────────────────────
+  // ─── Эмодзи (по группам, как в Telegram) ─────────────────────────
   Widget _buildEmojiGrid() {
+    final groups = _emojiGroups.keys.toList();
+    return DefaultTabController(
+      length: groups.length,
+      child: Column(
+        children: [
+          TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            labelColor: context.colors.primary,
+            unselectedLabelColor: context.colors.onSurface.withOpacity(0.5),
+            indicatorColor: context.colors.primary,
+            tabs: [
+              for (final g in groups)
+                Tab(height: 44, child: Text(g, style: const TextStyle(fontSize: 18))),
+            ],
+          ),
+          Expanded(
+            child: TabBarView(
+              children: [
+                for (final g in groups) _buildOneEmojiGrid(_emojiGroups[g]!),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOneEmojiGrid(List<String> emojis) {
     return GridView.builder(
       padding: const EdgeInsets.all(8),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -174,13 +281,13 @@ class _EmojiStickerSheetState extends State<EmojiStickerSheet>
         mainAxisSpacing: 4,
         crossAxisSpacing: 4,
       ),
-      itemCount: _emojis.length,
+      itemCount: emojis.length,
       itemBuilder: (context, index) {
         return GestureDetector(
-          onTap: () => widget.onEmojiSelected(_emojis[index]),
+          onTap: () => widget.onEmojiSelected(emojis[index]),
           child: Center(
             child: Text(
-              _emojis[index],
+              emojis[index],
               style: const TextStyle(fontSize: 24),
             ),
           ),
