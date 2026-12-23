@@ -339,6 +339,41 @@ export async function usersRoutes(fastify: FastifyInstance) {
       avatar_url: c.contactUser.avatarUrl,
     }));
 
-    return reply.send({ chats, messages: formattedMessages, contacts: formattedContacts });
+    // Глобальный поиск людей по всему ЧАРО: как в привычных
+    // мессенджерах — можно найти любого зарегистрированного по
+    // username, имени или номеру телефона, даже если его ещё нет
+    // в контактах.
+    const users = await prisma.user.findMany({
+      where: {
+        status: 'ACTIVE',
+        id: { not: userId },
+        OR: [
+          { username: { contains: query, mode: 'insensitive' } },
+          { displayName: { contains: query, mode: 'insensitive' } },
+          { phone: { contains: query.replace(/\D/g, '') } },
+        ],
+      },
+      select: {
+        id: true,
+        username: true,
+        displayName: true,
+        avatarUrl: true,
+        isOnline: true,
+        nostrNpub: true,
+      },
+      orderBy: { username: 'asc' },
+      take: 20,
+    });
+
+    const formattedUsers = users.map(u => ({
+      id: u.id,
+      username: u.username,
+      displayName: u.displayName,
+      avatarUrl: u.avatarUrl,
+      isOnline: u.isOnline,
+      nostrNpub: u.nostrNpub,
+    }));
+
+    return reply.send({ chats, messages: formattedMessages, contacts: formattedContacts, users: formattedUsers });
   });
 }

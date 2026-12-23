@@ -362,8 +362,11 @@ Future<void> _setupDependencies(
     );
   });
 
-  // ─── Bridge: WsClient → Incoming Call ─────────────────────────────
-  // При получении call.incoming — показываем экран входящего звонка
+  // ─── Bridge: WsClient → Incoming / Outgoing Call ──────────────────
+  // call.incoming — показываем экран входящего звонка; call.created —
+  // исходящий: сервер вернул callId, открываем экран активного звонка.
+  String? _lastOutgoingCallId;
+  DateTime _lastOutgoingCallAt = DateTime.fromMillisecondsSinceEpoch(0);
   sl<WsClient>().messages.listen((event) {
     if (event.type == 'call.incoming') {
       final callId = event.data['callId'] as String? ?? '';
@@ -385,6 +388,28 @@ Future<void> _setupDependencies(
           ),
         );
       }
+    } else if (event.type == 'call.created') {
+      // Исходящий звонок принят сервером: открываем экран звонка
+      // (isOutgoing: true → WebRTC-offer создаёт звонящий).
+      final callId = event.data['callId'] as String? ?? '';
+      if (callId.isEmpty) return;
+      // Защита от двойного пуша (повторное событие того же звонка)
+      final now = DateTime.now();
+      if (_lastOutgoingCallId == callId &&
+          now.difference(_lastOutgoingCallAt) < const Duration(seconds: 10)) {
+        return;
+      }
+      _lastOutgoingCallId = callId;
+      _lastOutgoingCallAt = now;
+
+      AppRouter.router.push('/call/$callId', extra: {
+        'recipientName':
+            event.data['targetName'] as String? ?? 'Собеседник',
+        'recipientAvatarUrl':
+            event.data['targetAvatarUrl'] as String? ?? '',
+        'isVideo': (event.data['type'] as String? ?? 'voice') == 'video',
+        'isOutgoing': true,
+      });
     }
   });
 

@@ -100,6 +100,7 @@ export async function contactsRoutes(fastify: FastifyInstance) {
   // на вход — номера из телефонной книги, на выход — совпавшие пользователи
   // с ЧАРО-ID, чтобы можно было сразу писать через интернет
   fastify.post('/lookup', {}, async (request, reply) => {
+    const userId = request.userId!;
     const { phones } = validateBody(lookupSchema, request.body);
 
     const digits = new Set<string>();
@@ -112,7 +113,7 @@ export async function contactsRoutes(fastify: FastifyInstance) {
     if (digits.size === 0) return reply.send({ users: [] });
 
     const users = await prisma.user.findMany({
-      where: { status: 'ACTIVE' },
+      where: { status: 'ACTIVE', id: { not: userId } },
       select: {
         id: true, username: true, displayName: true, avatarUrl: true,
         phone: true, nostrNpub: true, isOnline: true,
@@ -132,9 +133,33 @@ export async function contactsRoutes(fastify: FastifyInstance) {
     const userId = request.userId!;
     const { phones } = validateBody(syncSchema, request.body);
 
-    const existingUsers = await prisma.user.findMany({
-      where: { phone: { in: phones }, status: 'ACTIVE' },
-      select: { id: true, phone: true },
+    // Как в мессенджерах: номера нормализуются (только цифры, 8… → 7…,
+    // хвост из 10 цифр), так что «+7 999 123-45-67» из телефонной книги
+    // совпадает с «89991234567», под которым человек регистрировался.
+    const digits = new Set<string>();
+    for (const p of phones) {
+      let d = p.replace(/\D/g, '');
+      if (!d) continue;
+      if (d.length === 11 && d.startsWith('8')) d = '7' + d.slice(1);
+      if (d.length >= 10) digits.add(d.slice(-10));
+    }
+
+    if (digits.size === 0) return reply.send({ added: 0, total: 0, users: [] });
+
+    const candidates = await prisma.user.findMany({
+      where: { status: 'ACTIVE', phone: { not: null }, id: { not: userId } },
+      select: {
+        id: true, username: true, displayName: true, avatarUrl: true,
+        phone: true, nostrNpub: true, isOnline: true,
+      },
+      take: 1000,
+    });
+
+    const existingUsers = candidates.filter(u => {
+      const d = (u.phone ?? '').replace(/\D/g, '');
+      if (!d) return false;
+      const norm = d.length === 11 && d.startsWith('8') ? '7' + d.slice(1) : d;
+      return digits.has(norm.length >= 10 ? norm.slice(-10) : norm);
     });
 
     let addedCount = 0;
@@ -149,7 +174,7 @@ export async function contactsRoutes(fastify: FastifyInstance) {
       } catch { /* already exists */ }
     }
 
-    return reply.send({ added: addedCount, total: existingUsers.length });
+    return reply.send({ added: addedCount, total: existingUsers.length, users: existingUsers });
   });
 
   // ─── POST /contacts/block — Заблокировать пользователя ────────────

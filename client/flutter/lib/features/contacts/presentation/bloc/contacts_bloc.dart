@@ -7,7 +7,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
 import '../../../../core/domain/charo_repository.dart';
 import '../../../../core/nostr/nostr_service.dart';
-import '../../../../core/services/autonomous_service.dart';
 import '../../../../core/storage/local_db.dart' as db;
 import '../../../../core/utils/logger.dart';
 import '../../data/contact_item.dart';
@@ -22,8 +21,19 @@ final class ContactsLoadRequested extends ContactsEvent {}
 
 final class PhoneBookRequested extends ContactsEvent {}
 
+/// Глобальный поиск по каталогу ЧАРО: username / имя / номер.
+/// Пустая строка — сброс результатов.
+final class ContactSearchRequested extends ContactsEvent {
+  final String query;
+  ContactSearchRequested({required this.query});
+  @override
+  List<Object?> get props => [query];
+}
+
+/// identifier — ЧАРО-ID (npub1…, добавляется локально) либо username
+/// / UUID пользователя сервера (добавляется в контакты на сервере).
 final class ContactAdded extends ContactsEvent {
-  final String identifier; // npub1… (ЧАРО-ID)
+  final String identifier;
   final String name;
   ContactAdded({required this.identifier, this.name = ''});
   @override
@@ -61,27 +71,40 @@ final class ContactsLoaded extends ContactsState {
 
   /// Идёт проверка «кто из книги уже в ЧАРО» через каталог.
   final bool phoneBookLookupInProgress;
+
+  /// Результаты глобального поиска по каталогу (username / номер).
+  final List<PhoneUser> searchResults;
+
+  /// Идёт глобальный поиск.
+  final bool searchInProgress;
   ContactsLoaded({
     required this.contacts,
     this.phoneBook = const [],
     this.phoneBookError,
     this.phoneBookLoaded = false,
     this.phoneBookLookupInProgress = false,
+    this.searchResults = const [],
+    this.searchInProgress = false,
   });
 
-  ContactsLoaded copyWithPhoneBook({
+  ContactsLoaded copyWith({
+    List<ContactItem>? contacts,
     List<PhoneBookEntry>? phoneBook,
     String? phoneBookError,
     bool? phoneBookLoaded,
     bool? phoneBookLookupInProgress,
+    List<PhoneUser>? searchResults,
+    bool? searchInProgress,
   }) {
     return ContactsLoaded(
-      contacts: contacts,
+      contacts: contacts ?? this.contacts,
       phoneBook: phoneBook ?? this.phoneBook,
       phoneBookError: phoneBookError,
       phoneBookLoaded: phoneBookLoaded ?? this.phoneBookLoaded,
       phoneBookLookupInProgress:
           phoneBookLookupInProgress ?? this.phoneBookLookupInProgress,
+      searchResults: searchResults ?? this.searchResults,
+      searchInProgress: searchInProgress ?? this.searchInProgress,
     );
   }
 
@@ -92,6 +115,8 @@ final class ContactsLoaded extends ContactsState {
     phoneBookError,
     phoneBookLoaded,
     phoneBookLookupInProgress,
+    searchResults,
+    searchInProgress,
   ];
 }
 
@@ -118,6 +143,17 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
   /// Живёт между открытиями экрана: второй заход мгновенный.
   static final Map<String, PhoneUser> _directoryCache = {};
 
+  ContactsBloc({required CharoRepository repository, db.AppDatabase? localDb})
+    : _repository = repository,
+      _localDb = localDb ?? db.AppDatabase(),
+      super(ContactsInitial()) {
+    on<ContactsLoadRequested>(_onLoadRequested);
+    on<PhoneBookRequested>(_onPhoneBookRequested);
+    on<ContactSearchRequested>(_onContactSearchRequested);
+    on<ContactAdded>(_onContactAdded);
+    on<ContactDeleted>(_onContactDeleted);
+  }
+
   ContactsLoaded _loaded(List<ContactItem> contacts) => ContactsLoaded(
     contacts: contacts,
     phoneBook: _phoneBook,
@@ -126,36 +162,64 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
     phoneBookLookupInProgress: _lookupInProgress,
   );
 
-  ContactsBloc({required CharoRepository repository, db.AppDatabase? localDb})
-    : _repository = repository,
-      _localDb = localDb ?? db.AppDatabase(),
-      super(ContactsInitial()) {
-    on<ContactsLoadRequested>(_onLoadRequested);
-    on<PhoneBookRequested>(_onPhoneBookRequested);
-    on<ContactAdded>(_onContactAdded);
-    on<ContactDeleted>(_onContactDeleted);
-  }
-
+  /// Локальные контакты (офлайн-резерв) + контакты с сервера.
+  /// Как в привычных мессенджерах: контакт, добавленный при синхро-
+  /// низации телефонной книги, появляется в списке у всех источников.
   Future<void> _onLoadRequested(
     ContactsLoadRequested event,
     Emitter<ContactsState> emit,
   ) async {
     emit(ContactsLoading());
-    // Локальные контакты (добавленные по ЧАРО-ID/QR) — единственный
-    // источник: сервера у ЧАРО нет.
+
+    // 1. Локальные контакты (добавленные по ЧАРО-ID/QR) — сразу,
+    //    чтобы список был виден даже без сети.
+    List<ContactItem> local = const [];
     try {
       final cachedContacts = await _localDb.getAllContacts();
-      emit(_loaded(cachedContacts.map(_localContactToItem).toList()));
+      local = cachedContacts.map(_localContactToItem).toList();
     } catch (e) {
       logger.w('Contacts local cache load failed: $e');
-      emit(_loaded(const []));
+    }
+    emit(_loaded(local));
+
+    // 2. Контакты с сервера (включая добавленные синхронизацией книги)
+    //    поверх локальных — у них есть username, аватар и «онлайн».
+    try {
+      final server = await _repository.getContacts();
+      final merged = _mergeContacts(server, local);
+      emit(_loaded(merged));
+    } catch (e) {
+      // Сервер недоступен — остаёмся на локальном списке.
+      logger.w('Contacts server load failed (offline?): $e');
     }
   }
 
+  /// Серверные записи приоритетнее локальных (больше данных о человеке),
+  /// повторяющиеся userId не дублируются.
+  List<ContactItem> _mergeContacts(
+    List<ContactItem> server,
+    List<ContactItem> local,
+  ) {
+    final byId = <String, ContactItem>{};
+    for (final c in local) {
+      byId[c.userId] = c;
+    }
+    for (final c in server) {
+      if (c.userId.isNotEmpty) byId[c.userId] = c;
+    }
+    final items = byId.values.toList();
+    items.sort((a, b) => a.displayName.toLowerCase().compareTo(
+      b.displayName.toLowerCase(),
+    ));
+    return items;
+  }
+
   /// Телефонная книга устройства: кто уже в ЧАРО, кого позвать.
-  /// Совпадения ищутся в каталоге на Nostr-релеях (хеш номера).
-  /// Работает на Android/iPhone; в вебе и на десктопе честно
-  /// сообщаем, что это функция телефона.
+  /// Как в привычных мессенджерах:
+  ///  1) номера уходят на сервер — он возвращает тех, кто уже
+  ///     зарегистрирован, и САМ добавляет их в ваши контакты;
+  ///  2) если сервер недоступен — резервный поиск по каталогу
+  ///     на Nostr-релеях (по ЧАРО-ID).
   Future<void> _onPhoneBookRequested(
     PhoneBookRequested event,
     Emitter<ContactsState> emit,
@@ -165,6 +229,7 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
         : _loaded(const []);
 
     void save({
+      List<ContactItem>? contacts,
       List<PhoneBookEntry>? phoneBook,
       String? phoneBookError,
       bool? phoneBookLoaded,
@@ -175,7 +240,8 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
       _phoneBookLoaded = phoneBookLoaded ?? _phoneBookLoaded;
       _lookupInProgress = lookupInProgress ?? _lookupInProgress;
       emit(
-        current.copyWithPhoneBook(
+        current.copyWith(
+          contacts: contacts,
           phoneBook: _phoneBook,
           phoneBookError: _phoneBookError,
           phoneBookLoaded: _phoneBookLoaded,
@@ -249,8 +315,57 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
 
       if (entries.isEmpty) return;
 
-      // Проверяем каталог: кто из книги уже в ЧАРО (через Nostr-релеи)
       save(lookupInProgress: true);
+
+      final rawPhones = entries.map((e) => e.phone).toList();
+
+      // ── 1. Сервер: синхронизация телефонной книги ──────────────────
+      // Сервер возвращает всех зарегистрированных владельцев номеров
+      // и сам добавляет их в контакты — как только человек установил
+      // ЧАРО и указал номер, он появляется у вас в списке.
+      var serverOk = false;
+      try {
+        final synced = await _repository.syncContacts(rawPhones);
+        serverOk = true;
+        logger.i(
+          'Phone book synced: ${synced['added']} новых контактов из ${synced['total']}',
+        );
+
+        // Обновляем основной список: совпавшие уже в контактах.
+        await _reloadContacts(emit, current);
+
+        final matched = await _repository.lookupPhones(rawPhones);
+        final byPhone = <String, PhoneUser>{};
+        for (final u in matched) {
+          final norm = _normalizePhone(u.phone);
+          if (norm.isNotEmpty) byPhone[norm] = u;
+        }
+
+        final withUsers = [
+          for (final e in entries)
+            PhoneBookEntry(
+              name: e.name,
+              phone: e.phone,
+              charoUser:
+                  byPhone[_normalizePhone(e.phone)] ??
+                  _directoryCache[_normalizePhone(e.phone)],
+            ),
+        ];
+        _phoneBook = withUsers;
+        _lookupInProgress = false;
+        emit(
+          current.copyWith(
+            phoneBook: withUsers,
+            phoneBookLoaded: true,
+            phoneBookLookupInProgress: false,
+          ),
+        );
+        return; // сервер всё сделал — Nostr-поиск не нужен
+      } catch (e) {
+        logger.w('Contacts server sync/lookup failed (offline?): $e');
+      }
+
+      // ── 2. Резерв: каталог на Nostr-релеях (по ЧАРО-ID) ────────────
       try {
         if (!NostrService.instance.isReady) {
           await NostrService.instance.start();
@@ -295,8 +410,41 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
       ];
       _phoneBook = withUsers;
       _lookupInProgress = false;
+
+      // Найденных по каталогу сохраняем как локальные контакты —
+      // они остаются в списке «Контакты в ЧАРО» и без телефонной книги.
+      var addedLocal = 0;
+      for (final e in withUsers) {
+        final u = e.charoUser;
+        final npub = u?.nostrNpub;
+        if (u != null && npub != null && npub.startsWith('npub1')) {
+          try {
+            await _localDb.insertContact(
+              db.LocalContactsCompanion.insert(
+                id: u.userId,
+                userId: u.userId,
+                contactUserId: u.userId,
+                displayName: Value(
+                  (u.displayName.isNotEmpty ? u.displayName : e.name),
+                ),
+              ),
+            );
+            addedLocal++;
+          } catch (_) {}
+        }
+      }
+
+      List<ContactItem>? refreshed;
+      if (addedLocal > 0) {
+        try {
+          final cached = await _localDb.getAllContacts();
+          refreshed = cached.map(_localContactToItem).toList();
+        } catch (_) {}
+      }
+
       emit(
-        current.copyWithPhoneBook(
+        current.copyWith(
+          contacts: refreshed,
           phoneBook: withUsers,
           phoneBookLoaded: true,
           phoneBookLookupInProgress: false,
@@ -307,11 +455,82 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
       _phoneBookError =
           'Нет доступа к контактам: разрешите его в настройках устройства';
       emit(
-        current.copyWithPhoneBook(
+        current.copyWith(
           phoneBookError: _phoneBookError,
           phoneBookLookupInProgress: false,
         ),
       );
+    }
+  }
+
+  /// Перечитывает контакты (сервер + локальные) и обновляет список,
+  /// не трогая секции телефонной книги.
+  Future<void> _reloadContacts(
+    Emitter<ContactsState> emit,
+    ContactsLoaded current,
+  ) async {
+    List<ContactItem> local = const [];
+    try {
+      final cached = await _localDb.getAllContacts();
+      local = cached.map(_localContactToItem).toList();
+    } catch (_) {}
+    List<ContactItem> server = const [];
+    try {
+      server = await _repository.getContacts();
+    } catch (_) {}
+    emit(
+      current.copyWith(
+        contacts: _mergeContacts(server, local),
+        phoneBookLoaded: true,
+      ),
+    );
+  }
+
+  /// Глобальный поиск: username / имя / номер по каталогу ЧАРО —
+  /// можно найти человека, которого ещё нет в контактах.
+  Future<void> _onContactSearchRequested(
+    ContactSearchRequested event,
+    Emitter<ContactsState> emit,
+  ) async {
+    final q = event.query.trim();
+    if (state is! ContactsLoaded) return;
+    if (q.isEmpty) {
+      emit((state as ContactsLoaded).copyWith(
+        searchResults: const [],
+        searchInProgress: false,
+      ));
+      return;
+    }
+    emit((state as ContactsLoaded).copyWith(searchInProgress: true));
+    try {
+      final results = await _repository.searchUsers(q);
+      final mapped = [
+        for (final u in results)
+          PhoneUser(
+            userId: u.userId,
+            displayName:
+                (u.displayName?.isNotEmpty ?? false) ? u.displayName! : u.username,
+            username: u.username,
+            avatarUrl: u.avatarUrl,
+          ),
+      ];
+      final existing = (state as ContactsLoaded)
+          .contacts
+          .map((c) => c.userId)
+          .toSet();
+      final filtered = mapped
+          .where((u) => u.userId.isNotEmpty && !existing.contains(u.userId))
+          .toList();
+      emit((state as ContactsLoaded).copyWith(
+        searchResults: filtered,
+        searchInProgress: false,
+      ));
+    } catch (e) {
+      logger.w('Global user search failed: $e');
+      emit((state as ContactsLoaded).copyWith(
+        searchResults: const [],
+        searchInProgress: false,
+      ));
     }
   }
 
@@ -323,7 +542,8 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
     return d.length >= 10 ? d.substring(d.length - 10) : d;
   }
 
-  /// Добавить контакт по ЧАРО-ID (npub1…) — локально, без сервера.
+  /// Добавить контакт: ЧАРО-ID (npub1…) — локально; username / UUID —
+  /// в контакты на сервере (появится у обоих списков).
   Future<void> _onContactAdded(
     ContactAdded event,
     Emitter<ContactsState> emit,
@@ -339,6 +559,12 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
           displayName: Value(name.isEmpty ? 'Собеседник' : name),
         ),
       );
+    } else if (id.isNotEmpty) {
+      try {
+        await _repository.addContact(id);
+      } catch (e) {
+        logger.w('Server contact add failed: $e');
+      }
     }
     add(ContactsLoadRequested());
   }
@@ -353,12 +579,20 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
     } catch (e) {
       logger.w('Failed to delete contact from local DB: $e');
     }
+    // И с сервера — если это серверный контакт (UUID)
+    if (!event.userId.startsWith('nostr:')) {
+      try {
+        await _repository.deleteContact(event.userId);
+      } catch (_) {}
+    }
 
     final current = state;
     if (current is ContactsLoaded) {
       emit(
-        _loaded(
-          current.contacts.where((c) => c.userId != event.userId).toList(),
+        current.copyWith(
+          contacts: current.contacts
+              .where((c) => c.userId != event.userId)
+              .toList(),
         ),
       );
     }

@@ -294,14 +294,18 @@ class CharoApiRepository implements CharoRepository {
   @override
   Future<List<ContactItem>> getContacts() async {
     final response = await _apiClient.get('/api/v1/contacts');
-    return (response.asList).map((json) {
+    // Сервер отвечает { data: [contact, …] }; у записи — contactUser
+    // (Prisma возвращает camelCase-поля).
+    final list = (response.asMap['data'] as List<dynamic>? ?? const []);
+    return list.map((json) {
       final j = json as Map<String, dynamic>;
+      final cu = j['contactUser'] as Map<String, dynamic>?;
       return ContactItem(
-        userId: j['contact_user_id'] as String? ?? j['user_id'] as String? ?? '',
-        displayName: j['display_name'] as String? ?? j['contact_user']?['display_name'] as String? ?? 'Без имени',
-        username: j['contact_user']?['username'] as String? ?? '',
-        avatarUrl: j['contact_user']?['avatar_url'] as String?,
-        isOnline: j['contact_user']?['is_online'] as bool? ?? false,
+        userId: cu?['id'] as String? ?? j['contactUserId'] as String? ?? '',
+        displayName: cu?['displayName'] as String? ?? 'Без имени',
+        username: cu?['username'] as String? ?? '',
+        avatarUrl: cu?['avatarUrl'] as String?,
+        isOnline: cu?['isOnline'] as bool? ?? false,
       );
     }).toList();
   }
@@ -317,8 +321,10 @@ class CharoApiRepository implements CharoRepository {
   }
 
   @override
-  Future<void> syncContacts(List<String> phones) async {
-    await _apiClient.post('/api/v1/contacts/sync', data: {'phones': phones});
+  Future<Map<String, dynamic>> syncContacts(List<String> phones) async {
+    final response =
+        await _apiClient.post('/api/v1/contacts/sync', data: {'phones': phones});
+    return response.asMap;
   }
 
   @override
@@ -680,14 +686,18 @@ class CharoApiRepository implements CharoRepository {
       queryParameters: {'q': query},
     );
     final data = response.asMap;
-    final usersList = (data['data'] as List<dynamic>?) ?? [];
+    // Сервер возвращает users — глобальный поиск людей (не только
+    // среди своих контактов); data — старый формат для совместимости.
+    final usersList =
+        (data['users'] as List<dynamic>? ?? data['data'] as List<dynamic>?) ??
+        const [];
     return usersList.map((json) {
       final j = json as Map<String, dynamic>;
       return UserSearchResult(
         userId: j['id'] as String? ?? '',
         username: j['username'] as String? ?? '',
-        displayName: j['display_name'] as String?,
-        avatarUrl: j['avatar_url'] as String?,
+        displayName: j['displayName'] as String? ?? j['display_name'] as String?,
+        avatarUrl: j['avatarUrl'] as String? ?? j['avatar_url'] as String?,
       );
     }).toList();
   }

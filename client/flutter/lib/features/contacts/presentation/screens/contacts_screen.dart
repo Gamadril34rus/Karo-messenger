@@ -1,14 +1,18 @@
 // © 2024-2026 Бутаев Алексей Юрьевич. All rights reserved. PROPRIETARY AND CONFIDENTIAL.
+import 'dart:async';
+
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/foundation.dart'
     show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../../../core/domain/charo_repository.dart';
 import '../../../../core/nostr/nostr_service.dart';
 import '../../../../core/storage/local_db.dart' as db;
 import '../../../../core/theme/app_theme.dart';
@@ -16,6 +20,7 @@ import '../../../../core/accessibility/charo_accessibility.dart';
 import '../../../../core/haptic/haptic_service.dart';
 import '../../../../shared/widgets/charo_empty_state.dart';
 import '../../data/contact_item.dart';
+import '../../../calls/presentation/bloc/calls_bloc.dart';
 import '../bloc/contacts_bloc.dart';
 
 /// Экран контактов как в привычных мессенджерах: телефонная книга
@@ -33,6 +38,11 @@ class _ContactsScreenState extends State<ContactsScreen> {
   bool _searchMode = false;
   String _query = '';
   final _searchController = TextEditingController();
+  Timer? _searchDebounce;
+
+  /// Звонок выбранному контакту: собственный экземпляр блока звонков
+  /// (регистрируется как factory — закрываем при уходе с экрана).
+  late final CallsBloc _callsBloc = GetIt.instance<CallsBloc>();
 
   /// QR-сканер поддерживается на Android, iOS и в вебе; на
   /// Windows/Linux камеры нет — кнопку сканирования не показываем.
@@ -54,8 +64,21 @@ class _ContactsScreenState extends State<ContactsScreen> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
+    _callsBloc.close();
     super.dispose();
+  }
+
+  /// Поиск с дебаунсом: локальные списки фильтруются мгновенно, а через
+  /// 400 мс уходит глобальный запрос в каталог ЧАРО (username/имя/номер).
+  void _onQueryChanged(String v) {
+    setState(() => _query = v);
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 400), () {
+      if (!mounted) return;
+      context.read<ContactsBloc>().add(ContactSearchRequested(query: v));
+    });
   }
 
   bool _matches(String name, [String? phone]) {
@@ -76,10 +99,10 @@ class _ContactsScreenState extends State<ContactsScreen> {
                 controller: _searchController,
                 autofocus: true,
                 decoration: const InputDecoration(
-                  hintText: 'Поиск по контактам и телефонам',
+                  hintText: 'Имя, @username или номер телефона',
                   border: InputBorder.none,
                 ),
-                onChanged: (v) => setState(() => _query = v),
+                onChanged: _onQueryChanged,
               )
             : const Text('Контакты'),
         actions: [
@@ -132,29 +155,60 @@ class _ContactsScreenState extends State<ContactsScreen> {
           final loaded = state is ContactsLoaded ? state : null;
           final contacts = loaded?.contacts ?? <ContactItem>[];
           final phoneBook = loaded?.phoneBook ?? <PhoneBookEntry>[];
+          final searchResults = loaded?.searchResults ?? const <PhoneUser>[];
 
-          // «В ЧАРО»: совпадения из телефонной книги + добавленные вручную
-          final bookInCharo = phoneBook.where(
-            (e) => e.charoUser != null && _matches(e.name, e.phone),
-          );
-          final added = contacts.where((c) => _matches(c.displayName));
-          final inCharoNames = bookInCharo
-              .map((e) => _normalize(e.phone))
+          // «В ЧАРО»: совпадения из телефонной книги + добавленные
+          // вручную/с сервера. Контакты, уже показанные в секции книги,
+          // второй раз не дублируются.
+          final bookInCharo = phoneBook
+              .where(
+                (e) => e.charoUser != null && _matches(e.name, e.phone),
+              )
+              .toList();
+          final bookUserIds = bookInCharo
+              .map((e) => e.charoUser!.userId)
               .toSet();
-          final manualInCharo = added.where(
-            (c) => !inCharoNames.contains(_normalize(_npubPhone(c))),
-          ); // вручную добавленные не из книги
-          final toInvite = phoneBook.where(
-            (e) => e.charoUser == null && _matches(e.name, e.phone),
-          );
 
-          if ((bookInCharo.isEmpty && added.isEmpty && toInvite.isEmpty) &&
+          final query = _query.trim().toLowerCase();
+          bool contactMatches(ContactItem c) {
+            if (query.isEmpty) return true;
+            return c.displayName.toLowerCase().contains(query) ||
+                c.username.toLowerCase().contains(query);
+          }
+
+          final nostrContacts = contacts
+              .where(
+                (c) =>
+                    c.userId.startsWith('nostr:') &&
+                    !bookUserIds.contains(c.userId) &&
+                    contactMatches(c),
+              )
+              .toList();
+          final serverContacts = contacts
+              .where(
+                (c) =>
+                    !c.userId.startsWith('nostr:') &&
+                    !bookUserIds.contains(c.userId) &&
+                    contactMatches(c),
+              )
+              .toList();
+          final toInvite = phoneBook
+              .where(
+                (e) => e.charoUser == null && _matches(e.name, e.phone),
+              )
+              .toList();
+
+          if ((bookInCharo.isEmpty &&
+                  nostrContacts.isEmpty &&
+                  serverContacts.isEmpty &&
+                  toInvite.isEmpty &&
+                  searchResults.isEmpty) &&
               (loaded?.phoneBookError == null || phoneBook.isEmpty)) {
             return CharoEmptyState(
               emoji: '👥',
               title: 'Контактов пока нет',
               subtitle:
-                  '${loaded?.phoneBookError ?? 'Откройте этот экран в приложении на телефоне — здесь появятся контакты из вашей адресной книги'}',
+                  '${loaded?.phoneBookError ?? 'Откройте этот экран в приложении на телефоне — здесь появятся контакты из вашей адресной книги. Или найдите человека по @username в поиске выше.'}',
             );
           }
 
@@ -187,27 +241,69 @@ class _ContactsScreenState extends State<ContactsScreen> {
                       ),
 
                     // ── Контакты в ЧАРО ─────────────────────────────
-                    if (bookInCharo.isNotEmpty || manualInCharo.isNotEmpty) ...[
+                    if (bookInCharo.isNotEmpty ||
+                        nostrContacts.isNotEmpty ||
+                        serverContacts.isNotEmpty) ...[
                       _SectionHeader(
                         'Контакты в ЧАРО',
-                        '${bookInCharo.length + manualInCharo.length}',
+                        '${bookInCharo.length + nostrContacts.length + serverContacts.length}',
                       ),
+                      // Совпавшие из телефонной книги (имя из книги)
                       for (final e in bookInCharo)
                         _InCharoTile(
                           name: e.name,
                           subtitle: e.phone,
                           avatarText: e.name,
+                          onCall: _isServerUser(e.charoUser!)
+                              ? () => _startCall(e.charoUser!.userId)
+                              : null,
                           onTap: () => _openChatWith(e.charoUser!),
                         ),
-                      for (final c in manualInCharo)
+                      // Добавленные по ЧАРО-ID (npub) — пишем через интернет
+                      for (final c in nostrContacts)
                         _InCharoTile(
                           name: c.displayName,
-                          subtitle:
-                              'ЧАРО-ID · ${c.userId.replaceFirst('nostr:', '').substring(0, 14)}…',
+                          subtitle: 'ЧАРО-ID · ${_shortNpub(c.userId)}',
                           avatarText: c.displayName,
                           onTap: () => _openChatByNpub(
                             c.userId.replaceFirst('nostr:', ''),
                             c.displayName,
+                          ),
+                        ),
+                      // Серверные контакты (синхронизация книги, поиск) —
+                      // можно написать и позвонить
+                      for (final c in serverContacts)
+                        _InCharoTile(
+                          name: c.displayName,
+                          subtitle: c.username.isNotEmpty
+                              ? '@${c.username}'
+                              : 'Пользователь ЧАРО',
+                          avatarText: c.displayName,
+                          onCall: () => _startCall(c.userId),
+                          onTap: () => _openServerChat(
+                            userId: c.userId,
+                            name: c.displayName,
+                          ),
+                        ),
+                    ],
+
+                    // ── Найдены в ЧАРО (глобальный поиск) ────────────
+                    if (_query.trim().isNotEmpty && searchResults.isNotEmpty) ...[
+                      _SectionHeader(
+                        'Найдены в ЧАРО',
+                        '${searchResults.length}',
+                      ),
+                      for (final u in searchResults)
+                        _InCharoTile(
+                          name: u.displayName,
+                          subtitle: u.username.isNotEmpty
+                              ? '@${u.username}'
+                              : 'Пользователь ЧАРО',
+                          avatarText: u.displayName,
+                          onCall: () => _startCall(u.userId),
+                          onTap: () => _openServerChat(
+                            userId: u.userId,
+                            name: u.displayName,
                           ),
                         ),
                     ],
@@ -232,17 +328,68 @@ class _ContactsScreenState extends State<ContactsScreen> {
     );
   }
 
-  // У вручную добавленных нет телефона — уникализируем ключ сортировки
-  String _npubPhone(ContactItem c) => c.userId;
-
   String _normalize(String s) => s.replaceAll(RegExp(r'\D'), '');
 
+  /// Серверный пользователь (UUID) — звонок и чат через сервер.
+  bool _isServerUser(PhoneUser u) =>
+      u.userId.isNotEmpty && !u.userId.startsWith('nostr:');
+
+  String _shortNpub(String userId) {
+    final npub = userId.replaceFirst('nostr:', '');
+    return npub.length > 14 ? '${npub.substring(0, 14)}…' : npub;
+  }
+
   // ─── Открыть чат с пользователем из каталога ─────────────────────
+  // ЧАРО-ID (npub) — чат через интернет без сервера; серверный
+  // пользователь — личный чат на сервере.
   Future<void> _openChatWith(PhoneUser user) async {
     final npub = user.nostrNpub;
     if (npub != null && npub.startsWith('npub1') && npub.length >= 40) {
       await _openChatByNpub(npub, user.displayName);
+      return;
     }
+    if (_isServerUser(user)) {
+      await _openServerChat(userId: user.userId, name: user.displayName);
+    }
+  }
+
+  /// Личный чат с серверным пользователем. Сервер возвращает уже
+  /// существующий чат, если переписка была. Контакт добавляется
+  /// тихо — как в привычных мессенджерах: с кем переписываешься,
+  /// тот и в контактах.
+  Future<void> _openServerChat({
+    required String userId,
+    required String name,
+  }) async {
+    if (userId.isEmpty) return;
+    HapticService.instance.light();
+    try {
+      final repo = GetIt.instance<CharoRepository>();
+      try {
+        await repo.addContact(userId);
+      } catch (_) {/* не критично: чат важнее */}
+      final chat = await repo.createChat('private', null, [userId]);
+      if (!mounted) return;
+      context.push('/chat/${chat.id}');
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Не удалось открыть чат — проверьте подключение'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  /// Позвонить: WS call.initiate → сервер отвечает call.created →
+  /// обработчик в main.dart открывает экран активного звонка.
+  void _startCall(String targetUserId) {
+    if (targetUserId.isEmpty || targetUserId.startsWith('nostr:')) return;
+    HapticService.instance.medium();
+    _callsBloc.add(
+      CallsCallInitiated(targetUserId: targetUserId, isVideo: false),
+    );
   }
 
   Future<void> _openChatByNpub(String npub, String name) async {
@@ -478,18 +625,21 @@ class _InitialAvatar extends StatelessWidget {
   }
 }
 
-/// Контакт, который уже в ЧАРО: цветной аватар, имя, номер; тап — чат.
+/// Контакт, который уже в ЧАРО: цветной аватар, имя, номер; тап — чат,
+/// иконка трубки — звонок (для серверных пользователей).
 class _InCharoTile extends StatelessWidget {
   final String name;
   final String subtitle;
   final String avatarText;
   final VoidCallback onTap;
+  final VoidCallback? onCall;
 
   const _InCharoTile({
     required this.name,
     required this.subtitle,
     required this.avatarText,
     required this.onTap,
+    this.onCall,
   });
 
   @override
@@ -509,10 +659,22 @@ class _InCharoTile extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: context.typography.bodySmall,
         ),
-        trailing: Icon(
-          Icons.chevron_right,
-          size: 22,
-          color: context.colors.onSurface.withOpacity(0.35),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (onCall != null)
+              IconButton(
+                icon: const Icon(Icons.call_outlined),
+                color: context.colors.primary,
+                tooltip: 'Позвонить',
+                onPressed: onCall,
+              ),
+            Icon(
+              Icons.chevron_right,
+              size: 22,
+              color: context.colors.onSurface.withOpacity(0.35),
+            ),
+          ],
         ),
         onTap: onTap,
       ),

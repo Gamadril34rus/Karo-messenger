@@ -105,6 +105,27 @@ export async function chatsRoutes(fastify: FastifyInstance) {
     const userId = request.userId!;
     const body = validateBody(createChatSchema, request.body);
 
+    // Личный чат — один на пару пользователей, как в привычных
+    // мессенджерах: повторное «написать» тому же человеку открывает
+    // уже существующий чат, а не плодит дубликаты.
+    if (body.type === 'private') {
+      const targetId = body.targetUserId ?? body.memberIds?.[0];
+      if (targetId && targetId !== userId) {
+        const candidates = await prisma.chat.findMany({
+          where: {
+            type: 'PRIVATE',
+            members: { some: { userId } },
+          },
+          include: { members: true },
+          take: 50,
+        });
+        const existing = candidates.find(
+          c => c.members.length === 2 && c.members.some(m => m.userId === targetId),
+        );
+        if (existing) return reply.send(existing);
+      }
+    }
+
     const chat = await prisma.chat.create({
       data: {
         type: body.type?.toUpperCase() as ChatType,

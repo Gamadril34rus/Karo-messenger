@@ -716,6 +716,30 @@ async function handleCallInitiate(
       });
     }
 
+    // Сообщаем звонящему, что звонок создан: callId известен только
+    // серверу — без этого события звонящий не может открыть экран звонка.
+    let targetName: string | null = null;
+    let targetAvatarUrl: string | null = null;
+    if (targetUserId) {
+      const targetUser = await prisma.user.findUnique({
+        where: { id: targetUserId as string },
+        select: { displayName: true, avatarUrl: true },
+      });
+      targetName = targetUser?.displayName ?? null;
+      targetAvatarUrl = targetUser?.avatarUrl ?? null;
+    }
+    manager.sendToUser(userId, {
+      type: 'call.created',
+      data: {
+        callId: call.id,
+        type: type ?? 'voice',
+        targetUserId: targetUserId ?? null,
+        targetName,
+        targetAvatarUrl,
+        chatId: chatId ?? null,
+      },
+    });
+
     logger.info(`Call ${call.id} initiated by ${userId} for ${participants.length} participants`);
   } catch (err) {
     logger.error(`Call initiate error: ${err}`);

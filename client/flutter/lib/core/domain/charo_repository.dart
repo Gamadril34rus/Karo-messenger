@@ -79,7 +79,10 @@ abstract class CharoRepository {
 
   Future<void> deleteContact(String userId);
 
-  Future<void> syncContacts(List<String> phones);
+  /// Синхронизация телефонной книги: сервер возвращает, сколько
+  /// зарегистрированных владельцев найдено и сколько добавлено
+  /// ({added: int, total: int, users: [...]}).
+  Future<Map<String, dynamic>> syncContacts(List<String> phones);
 
   /// Кто из номеров телефонной книги уже в ЧАРО (только чтение).
   Future<List<PhoneUser>> lookupPhones(List<String> phones);
