@@ -415,6 +415,17 @@ Future<void> _setupDependencies(
     }
   });
 
+  // «Прочитано» (read receipt): собеседник открыл наш чат — мои
+  // исходящие в переписке с ним помечаются read («зелёные галочки»).
+  NostrService.instance.readReceipts.listen((npub) async {
+    try {
+      await sl<AppDatabase>().markOutgoingRead('nostr:$npub');
+      logger.i('Nostr: прочитано собеседником ${npub.substring(0, 10)}…');
+    } catch (e) {
+      logger.e('Nostr read receipt: $e');
+    }
+  });
+
   sl.registerFactory(() => AuthBloc(
         repository: sl(),
         secureStorage: sl(),

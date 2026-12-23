@@ -116,6 +116,17 @@ class AppDatabase extends _$AppDatabase {
         status: Value('delivered'),
       ));
 
+  /// Прочитано (read receipt от адресата): мои исходящие со статусом
+  /// sent/delivered → read («две зелёные галочки»). Отправитель видит
+  /// подтверждение, что собеседник открыл чат.
+  Future<void> markOutgoingRead(String chatId) =>
+      (update(localMessages)
+            ..where((t) => t.chatId.equals(chatId) &
+                t.status.isIn(['sent', 'delivered'])))
+          .write(const LocalMessagesCompanion(
+        status: Value('read'),
+      ));
+
   Future<void> deleteMessage(String id) =>
       (delete(localMessages)..where((t) => t.id.equals(id))).go();
 

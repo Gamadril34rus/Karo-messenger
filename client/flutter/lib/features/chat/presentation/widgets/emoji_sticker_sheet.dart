@@ -2,14 +2,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show AssetManifest, rootBundle;
 
+import '../../../../core/audio/animated_emoji_service.dart';
+import '../../../../core/services/emoji_catalog_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../shared/widgets/charo_widgets.dart';
 
-/// Панель «Эмодзи / Стикеры» над строкой ввода — в духе Telegram.
+/// Панель «Эмодзи / Стикеры / Анимированные» над строкой ввода — в
+/// духе Telegram.
 ///
-/// Вкладка «Эмодзи» вставляет символы в поле ввода (панель не закрывается,
-/// чтобы можно было набрать несколько подряд). Вкладка «Стикеры» показывает
-/// встроенные наборы и отправляет стикер одним нажатием.
+/// Вкладка «Эмодзи» вставляет символы в поле ввода (панель не
+/// закрывается, чтобы можно было набрать несколько подряд) и умеет
+/// искать по онлайн-базе (emojilib: «cat», «fire», …). Вкладка
+/// «Стикеры» показывает встроенные наборы и отправляет стикер одним
+/// нажатием. Вкладка «Анимированные» — фирменные анимированные
+/// эмодзи ЧАРО (в духе ICQ): тап вставляет маркер [charo:id] в поле.
 class EmojiStickerSheet extends StatefulWidget {
   final ValueChanged<String> onEmojiSelected;
   final ValueChanged<String> onStickerSelected;
@@ -146,15 +152,37 @@ class _EmojiStickerSheetState extends State<EmojiStickerSheet>
   List<_StickerPack> _packs = [];
   String? _packError;
 
+  // ── Онлайн-база эмодзи (emojilib + Twemoji-иконки) ─────────────
+  final _searchCtrl = TextEditingController();
+  List<OnlineEmojiHit>? _searchHits;
+  bool _searchLoading = false;
+  String? _searchError;
+
+  // ── Анимированные эмодзи ЧАРО (в духе ICQ) ─────────────────────
+  List<AnimatedEmojiData> _animated = [];
+  bool _animatedPreloaded = false;
+
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 2, vsync: this);
+    _tabs = TabController(length: 3, vsync: this);
     _loadStickerPacks();
+    _preloadAnimated();
+  }
+
+  Future<void> _preloadAnimated() async {
+    await AnimatedEmojiRegistry.preloadAll();
+    if (mounted) {
+      setState(() {
+        _animated = AnimatedEmojiRegistry.allData;
+        _animatedPreloaded = true;
+      });
+    }
   }
 
   @override
   void dispose() {
+    _searchCtrl.dispose();
     _tabs.dispose();
     super.dispose();
   }
@@ -217,6 +245,7 @@ class _EmojiStickerSheetState extends State<EmojiStickerSheet>
                   tabs: const [
                     Tab(text: 'Эмодзи'),
                     Tab(text: 'Стикеры'),
+                    Tab(text: 'Анимированные'),
                   ],
                 ),
               ),
@@ -235,6 +264,7 @@ class _EmojiStickerSheetState extends State<EmojiStickerSheet>
               children: [
                 _buildEmojiGrid(),
                 _buildStickerTab(),
+                _buildAnimatedTab(),
               ],
             ),
           ),
@@ -246,30 +276,202 @@ class _EmojiStickerSheetState extends State<EmojiStickerSheet>
   // ─── Эмодзи (по группам, как в Telegram) ─────────────────────────
   Widget _buildEmojiGrid() {
     final groups = _emojiGroups.keys.toList();
-    return DefaultTabController(
-      length: groups.length,
-      child: Column(
-        children: [
-          TabBar(
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            labelColor: context.colors.primary,
-            unselectedLabelColor: context.colors.onSurface.withOpacity(0.5),
-            indicatorColor: context.colors.primary,
-            tabs: [
-              for (final g in groups)
-                Tab(height: 44, child: Text(g, style: const TextStyle(fontSize: 18))),
-            ],
+    return Column(
+      children: [
+        // Поиск по онлайн-базе (emojilib): «cat», «fire», «сердце»…
+        Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            child: TextField(
+              controller: _searchCtrl,
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: 'Поиск по онлайн-базе эмодзи…',
+                prefixIcon: const Icon(Icons.search, size: 20),
+                suffixIcon: _searchCtrl.text.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: () {
+                          _searchCtrl.clear();
+                          setState(() => _searchHits = null);
+                        },
+                      ),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              onSubmitted: _runOnlineSearch,
+              onChanged: (v) => setState(() {}), // обновить suffixIcon
+            ),
           ),
+          if (_searchLoading)
+            const LinearProgressIndicator(minHeight: 2),
+          if (_searchError != null)
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Text(_searchError!,
+                  style: const TextStyle(fontSize: 12),
+                  textAlign: TextAlign.center),
+            ),
           Expanded(
-            child: TabBarView(
-              children: [
-                for (final g in groups) _buildOneEmojiGrid(_emojiGroups[g]!),
-              ],
+            child: _searchHits != null ? _buildSearchResults() : DefaultTabController(
+              length: groups.length,
+              child: Column(
+                children: [
+                  TabBar(
+                    isScrollable: true,
+                    tabAlignment: TabAlignment.start,
+                    labelColor: context.colors.primary,
+                    unselectedLabelColor: context.colors.onSurface.withOpacity(0.5),
+                    indicatorColor: context.colors.primary,
+                    tabs: [
+                      for (final g in groups)
+                        Tab(height: 44, child: Text(g, style: const TextStyle(fontSize: 18))),
+                    ],
+                  ),
+                  Expanded(
+                    child: TabBarView(
+                      children: [
+                        for (final g in groups) _buildOneEmojiGrid(_emojiGroups[g]!),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
-      ),
+      );
+  }
+
+  Future<void> _runOnlineSearch(String query) async {
+    if (query.trim().isEmpty) return;
+    setState(() {
+      _searchLoading = true;
+      _searchError = null;
+    });
+    try {
+      final hits =
+          await EmojiCatalogService.instance.search(query);
+      setState(() {
+        _searchLoading = false;
+        _searchHits = hits;
+        if (hits.isEmpty) {
+          _searchError = 'Ничего не нашлось. База понимает английские '
+              'слова: cat, fire, love, angry…';
+        }
+      });
+    } catch (_) {
+      setState(() {
+        _searchLoading = false;
+        _searchError = 'Онлайн-база недоступна — проверьте соединение';
+      });
+    }
+  }
+
+  Widget _buildSearchResults() {
+    final hits = _searchHits ?? const <OnlineEmojiHit>[];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Text(
+            'Онлайн-база: ${hits.length} найдено',
+            style: context.typography.bodySmall
+                ?.copyWith(color: context.colors.onSurface.withOpacity(0.6)),
+          ),
+        ),
+        Expanded(
+          child: GridView.builder(
+            padding: const EdgeInsets.all(8),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 8,
+              mainAxisSpacing: 4,
+              crossAxisSpacing: 4,
+            ),
+            itemCount: hits.length,
+            itemBuilder: (context, index) {
+              final hit = hits[index];
+              return GestureDetector(
+                onTap: () => widget.onEmojiSelected(hit.emoji),
+                child: Tooltip(
+                  message: hit.name,
+                  child: Center(
+                    child: Text(hit.emoji,
+                        style: const TextStyle(fontSize: 24)),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ─── Анимированные эмодзи ЧАРО (в духе ICQ) ──────────────────────
+  Widget _buildAnimatedTab() {
+    if (!_animatedPreloaded) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_animated.isEmpty) {
+      return const Center(child: Text('Анимированные эмодзи недоступны'));
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Text(
+            'Живые смайлики ЧАРО — как в старой доброй аське. Тап — '
+            'вставить в сообщение (работает у собеседников в ЧАРО).',
+            style: context.typography.bodySmall
+                ?.copyWith(color: context.colors.onSurface.withOpacity(0.6)),
+          ),
+        ),
+        Expanded(
+          child: GridView.builder(
+            padding: const EdgeInsets.all(8),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 4,
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+              childAspectRatio: 0.85,
+            ),
+            itemCount: _animated.length,
+            itemBuilder: (context, index) {
+              final data = _animated[index];
+              return GestureDetector(
+                onTap: () => widget.onEmojiSelected('[charo:${data.id}]'),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: AnimatedEmoji(
+                        data: data,
+                        size: 56,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      data.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.typography.bodySmall?.copyWith(
+                        fontSize: 10,
+                        color: context.colors.onSurface.withOpacity(0.7),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 

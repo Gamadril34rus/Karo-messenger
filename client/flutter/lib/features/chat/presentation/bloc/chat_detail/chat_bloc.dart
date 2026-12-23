@@ -351,6 +351,14 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
         return;
       }
 
+      // nostr-чат: сообщить собеседнику «прочитано» (read receipt) —
+      // он увидит зелёные галочки. Не ждём и не падаем, если релеи
+      // недоступны: это не критичная функция.
+      if (event.chatId.startsWith('nostr:')) {
+        unawaited(
+            NostrService.instance.sendRead(event.chatId.substring(6)));
+      }
+
       // Затем загружаем с сервера через repository
       final serverMessages = await _repository.getMessages(event.chatId);
 

@@ -60,9 +60,17 @@ class NostrService {
   /// релеями, живёт только в реальном времени.
   static const _typingKind = 20004;
 
+  /// Эфемерное событие «прочитано» (read receipt): получатель шлёт
+  /// его при открытии чата, отправитель по нему ставит «зелёные
+  /// галочки». Тоже NIP-16 (20000-22999 = ephemeral).
+  static const _readKind = 20005;
+
   final _messages = StreamController<NostrDirectMessage>.broadcast();
   final _sendFailures = StreamController<String>.broadcast();
   final _typing = StreamController<String>.broadcast();
+
+  /// «Прочитано» от собеседника: npub адресата, чей бэклог я прочёл.
+  final _readReceipts = StreamController<String>.broadcast();
 
   /// Входящие сообщения (E2EE расшифрованы).
   Stream<NostrDirectMessage> get messages => _messages.stream;
@@ -72,6 +80,10 @@ class NostrService {
 
   /// Кто сейчас печатает (npub отправителя) — для индикатора в чате.
   Stream<String> get typing => _typing.stream;
+
+  /// «Прочитано» (npub собеседника): он открыл наш чат — мои
+  /// исходящие в переписке с ним можно помечать зелёными галочками.
+  Stream<String> get readReceipts => _readReceipts.stream;
 
   /// Мой адрес (npub1…) — им делятся, чтобы вам написали.
   String get myNpub =>
@@ -126,10 +138,10 @@ class NostrService {
     await client.connect();
 
     // Входящие личные сообщения: kind 4, получатель — я.
-    // Плюс эфемерные «печатает…» (kind 20004).
+    // Плюс эфемерные «печатает…» (kind 20004) и «прочитано» (20005).
     client.subscribe([
       {
-        'kinds': [4, _typingKind],
+        'kinds': [4, _typingKind, _readKind],
         '#p': [_pubHex],
         'limit': 50,
       }
@@ -143,6 +155,12 @@ class NostrService {
       if (event.content == 't') {
         _typing.add(b32.npubEncode(b32.hexToBytes(event.pubkey)));
       }
+      return;
+    }
+    if (event.kind == _readKind) {
+      // Собеседник открыл наш чат: его входящие прочитаны. Для нас это
+      // сигнал, что наши исходящие у него на экране — «зелёные галочки».
+      _readReceipts.add(b32.npubEncode(b32.hexToBytes(event.pubkey)));
       return;
     }
     if (event.kind != 4) return;
@@ -197,30 +215,63 @@ class NostrService {
   /// Вызывается не чаще раза в 3 секунды — стримить каждый символ незачем.
   DateTime _lastTypingSent = DateTime.fromMillisecondsSinceEpoch(0);
 
+  /// Отправить «прочитано» (эфемерное kind 20005). Получатель шлёт при
+  /// открытии чата; не чаще раза в 5 секунд на адрес, чтобы не спамить
+  /// релеи при возвратах назад-вперёд.
+  final Map<String, DateTime> _lastReadSent = {};
+
+  Future<void> sendRead(String npubOrHex) async {
+    final peerHex = _peerHex(npubOrHex);
+    if (peerHex == null) return;
+    final last = _lastReadSent[peerHex];
+    final now = DateTime.now();
+    if (last != null && now.difference(last).inSeconds < 5) return;
+    _lastReadSent[peerHex] = now;
+    await _publishEphemeral(peerHex, _readKind, 'r');
+  }
+
   Future<void> sendTyping(String npubOrHex) async {
     final now = DateTime.now();
     if (now.difference(_lastTypingSent).inSeconds < 3) return;
     _lastTypingSent = now;
+    final peerHex = _peerHex(npubOrHex);
+    if (peerHex == null) return;
+    await _publishEphemeral(peerHex, _typingKind, 't');
+  }
+
+  /// hex-ключ адресата из npub1… или hex; null — если сервис не готов.
+  String? _peerHex(String npubOrHex) {
+    if (_client == null || _priv == null || _pubHex == null) return null;
+    try {
+      final raw = npubOrHex.trim();
+      final peer = raw.startsWith('npub1')
+          ? b32.npubDecode(raw)
+          : b32.hexToBytes(raw);
+      return b32.bytesToHex(peer);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Опубликовать эфемерное событие (typing / read receipt).
+  Future<void> _publishEphemeral(String peerHex, int kind, String content) async {
     final client = _client;
     final priv = _priv;
     if (client == null || priv == null || _pubHex == null) return;
     try {
-      final peer = npubOrHex.trim().startsWith('npub1')
-          ? b32.npubDecode(npubOrHex.trim())
-          : b32.hexToBytes(npubOrHex.trim());
       final event = NostrEvent(
         id: '',
         pubkey: _pubHex!,
-        createdAt: now.millisecondsSinceEpoch ~/ 1000,
-        kind: _typingKind,
+        createdAt: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        kind: kind,
         tags: [
-          ['p', b32.bytesToHex(peer)]
+          ['p', peerHex]
         ],
-        content: 't',
+        content: content,
       );
       client.publish(event.signWith(priv));
     } catch (_) {
-      // индикатор «печатает» — не критичная функция, молчим при сбое
+      // эфемерные события — не критичная функция, молчим при сбое
     }
   }
 

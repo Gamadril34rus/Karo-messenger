@@ -90,4 +90,27 @@ void main() {
     final mine = after.firstWhere((m) => m.senderId == 'me');
     expect(mine.status, 'delivered');
   });
+
+  test('read receipt: delivered → read (зелёные галочки)', () async {
+    final chatId = 'nostr:npub1peer3';
+    await AutonomousService.saveMessage(database,
+        chatId: chatId, senderId: 'me', type: 'text', content: 'исходящее');
+    // адресат ответил — доставка подтверждена
+    await AutonomousService.saveMessage(database,
+        chatId: chatId,
+        senderId: 'npub1peer3',
+        type: 'text',
+        content: 'ответ',
+        markPeerDelivered: true);
+    // адресат открыл чат — пришёл read receipt
+    await database.markOutgoingRead(chatId);
+
+    final messages = await database.getMessages(chatId);
+    final mine = messages.firstWhere((m) => m.senderId == 'me');
+    expect(mine.status, 'read',
+        reason: 'после read receipt исходящее должно стать read (зелёные галочки)');
+    // receipt не трогает чужие сообщения
+    final theirs = messages.firstWhere((m) => m.senderId != 'me');
+    expect(theirs.status, isNot('read'));
+  });
 }
