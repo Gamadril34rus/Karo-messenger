@@ -95,17 +95,24 @@ class NostrRelay {
 
   /// Принудительный реконнект «залипшего» сокета (keepalive-страж):
   /// закрываем и поднимаем заново; onReady (в клиенте) досылат
-  /// подписки и очередь событий.
+  /// подписки и очередь событий. sink.close() на полузакрытом сокете
+  /// может не завершаться (dart2js) — потому с таймаутом.
   Future<void> forceReconnect() async {
     if (_closedByUser) return;
-    try {
-      await _sub?.cancel();
-      await _ws?.sink.close();
-    } catch (_) {}
+    final ws = _ws;
     _ws = null;
+    final sub = _sub;
     _sub = null;
+    if (ws != null) {
+      try {
+        await ws.sink.close().timeout(const Duration(seconds: 3));
+      } catch (_) {}
+      try {
+        await sub?.cancel();
+      } catch (_) {}
+    }
     try {
-      await connect();
+      await connect().timeout(const Duration(seconds: 10));
     } catch (_) {
       _scheduleReconnect();
     }
