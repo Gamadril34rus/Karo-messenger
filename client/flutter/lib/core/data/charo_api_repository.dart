@@ -306,6 +306,9 @@ class CharoApiRepository implements CharoRepository {
         username: cu?['username'] as String? ?? '',
         avatarUrl: cu?['avatarUrl'] as String?,
         isOnline: cu?['isOnline'] as bool? ?? false,
+        lastSeen: cu?['lastSeen'] == null
+            ? null
+            : DateTime.tryParse(cu!['lastSeen'].toString()),
       );
     }).toList();
   }
@@ -353,6 +356,9 @@ class CharoApiRepository implements CharoRepository {
         avatarUrl: j['avatarUrl'] as String?,
         nostrNpub: j['nostrNpub'] as String?,
         isOnline: j['isOnline'] as bool? ?? false,
+        lastSeen: j['lastSeen'] == null
+            ? null
+            : DateTime.tryParse(j['lastSeen'].toString()),
       );
     }).toList();
   }
@@ -606,6 +612,9 @@ class CharoApiRepository implements CharoRepository {
         avatarUrl: user['avatar_url'] as String? ?? user['avatarUrl'] as String?,
         role: (j['role'] ?? 'MEMBER') as String,
         isOnline: (user['is_online'] ?? user['isOnline'] ?? false) as bool,
+        lastSeen: (user['last_seen'] ?? user['lastSeen']) == null
+            ? null
+            : DateTime.tryParse((user['last_seen'] ?? user['lastSeen']).toString()),
       );
     }).toList();
   }
@@ -698,6 +707,10 @@ class CharoApiRepository implements CharoRepository {
         username: j['username'] as String? ?? '',
         displayName: j['displayName'] as String? ?? j['display_name'] as String?,
         avatarUrl: j['avatarUrl'] as String? ?? j['avatar_url'] as String?,
+        isOnline: (j['isOnline'] ?? j['is_online'] ?? false) as bool,
+        lastSeen: j['lastSeen'] == null && j['last_seen'] == null
+            ? null
+            : DateTime.tryParse((j['lastSeen'] ?? j['last_seen']).toString()),
       );
     }).toList();
   }

@@ -40,7 +40,7 @@ export async function chatsRoutes(fastify: FastifyInstance) {
         chat: {
           include: {
             members: {
-              include: { user: { select: { id: true, displayName: true, avatarUrl: true } } },
+              include: { user: { select: { id: true, displayName: true, avatarUrl: true, isOnline: true, lastSeen: true } } },
             },
             messages: {
               take: 1,
@@ -82,9 +82,13 @@ export async function chatsRoutes(fastify: FastifyInstance) {
         is_pinned: m.isPinned,
         is_archived: m.isArchived,
         member_count: m.chat.members.length,
+        // Реальный статус собеседника: is_online из БД + время последнего визита
         is_online: m.chat.type === 'PRIVATE'
-          ? m.chat.members.find(mem => mem.userId !== userId)?.user?.displayName != null
+          ? (m.chat.members.find(mem => mem.userId !== userId)?.user?.isOnline ?? false)
           : false,
+        last_seen: m.chat.type === 'PRIVATE'
+          ? (m.chat.members.find(mem => mem.userId !== userId)?.user?.lastSeen ?? null)
+          : null,
       };
     }));
 
@@ -159,7 +163,7 @@ export async function chatsRoutes(fastify: FastifyInstance) {
       where: { id },
       include: {
         members: {
-          include: { user: { select: { id: true, username: true, displayName: true, avatarUrl: true, isOnline: true } } },
+          include: { user: { select: { id: true, username: true, displayName: true, avatarUrl: true, isOnline: true, lastSeen: true } } },
         },
       },
     });

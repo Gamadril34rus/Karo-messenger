@@ -18,6 +18,8 @@ import '../../../../core/storage/local_db.dart' as db;
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/accessibility/charo_accessibility.dart';
 import '../../../../core/haptic/haptic_service.dart';
+import '../../../../core/utils/online_status.dart';
+import '../../../../shared/widgets/charo_contact_card.dart';
 import '../../../../shared/widgets/charo_empty_state.dart';
 import '../../data/contact_item.dart';
 import '../../../calls/presentation/bloc/calls_bloc.dart';
@@ -254,6 +256,13 @@ class _ContactsScreenState extends State<ContactsScreen> {
                           name: e.name,
                           subtitle: e.phone,
                           avatarText: e.name,
+                          avatarUrl: e.charoUser?.avatarUrl,
+                          username: e.charoUser?.username,
+                          phone: e.phone,
+                          isOnline: e.charoUser?.isOnline ?? false,
+                          lastSeen: e.charoUser?.lastSeen,
+                          cardUserId: e.charoUser?.userId,
+                          cardNpub: e.charoUser?.nostrNpub,
                           onCall: _isServerUser(e.charoUser!)
                               ? () => _startCall(e.charoUser!.userId)
                               : null,
@@ -265,6 +274,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
                           name: c.displayName,
                           subtitle: 'ЧАРО-ID · ${_shortNpub(c.userId)}',
                           avatarText: c.displayName,
+                          cardNpub: c.userId.replaceFirst('nostr:', ''),
                           onTap: () => _openChatByNpub(
                             c.userId.replaceFirst('nostr:', ''),
                             c.displayName,
@@ -279,6 +289,11 @@ class _ContactsScreenState extends State<ContactsScreen> {
                               ? '@${c.username}'
                               : 'Пользователь ЧАРО',
                           avatarText: c.displayName,
+                          avatarUrl: c.avatarUrl,
+                          username: c.username,
+                          isOnline: c.isOnline,
+                          lastSeen: c.lastSeen,
+                          cardUserId: c.userId,
                           onCall: () => _startCall(c.userId),
                           onTap: () => _openServerChat(
                             userId: c.userId,
@@ -300,6 +315,11 @@ class _ContactsScreenState extends State<ContactsScreen> {
                               ? '@${u.username}'
                               : 'Пользователь ЧАРО',
                           avatarText: u.displayName,
+                          avatarUrl: u.avatarUrl,
+                          username: u.username,
+                          isOnline: u.isOnline,
+                          lastSeen: u.lastSeen,
+                          cardUserId: u.userId,
                           onCall: () => _startCall(u.userId),
                           onTap: () => _openServerChat(
                             userId: u.userId,
@@ -585,7 +605,7 @@ class _SectionHeader extends StatelessWidget {
 class _InitialAvatar extends StatelessWidget {
   final String text;
   final bool inCharo;
-  const _InitialAvatar(this.text, {required this.inCharo});
+  const _InitialAvatar(this.text, {required this.inCharo, this.isOnline = false});
 
   static const _palette = [
     Color(0xFF10B981),
@@ -602,7 +622,7 @@ class _InitialAvatar extends StatelessWidget {
         ? '?'
         : text.trim().substring(0, 1).toUpperCase();
     final color = _palette[text.hashCode.abs() % _palette.length];
-    return CircleAvatar(
+    final base = CircleAvatar(
       radius: 24,
       backgroundColor: inCharo
           ? color
@@ -622,6 +642,28 @@ class _InitialAvatar extends StatelessWidget {
               color: context.colors.onSurface.withOpacity(0.45),
             ),
     );
+    if (!isOnline) return base;
+    return Stack(
+      children: [
+        base,
+        Positioned(
+          right: 0,
+          bottom: 0,
+          child: Container(
+            width: 14,
+            height: 14,
+            decoration: BoxDecoration(
+              color: const Color(0xFF10B981),
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: Theme.of(context).scaffoldBackgroundColor,
+                width: 2.5,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -634,30 +676,54 @@ class _InCharoTile extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback? onCall;
 
+  /// Карточка контакта (длинный тап) и статус присутствия
+  final String? username;
+  final String? phone;
+  final String? avatarUrl;
+  final bool isOnline;
+  final DateTime? lastSeen;
+  final String? cardUserId;
+  final String? cardNpub;
+
   const _InCharoTile({
     required this.name,
     required this.subtitle,
     required this.avatarText,
     required this.onTap,
     this.onCall,
+    this.username,
+    this.phone,
+    this.avatarUrl,
+    this.isOnline = false,
+    this.lastSeen,
+    this.cardUserId,
+    this.cardNpub,
   });
 
   @override
   Widget build(BuildContext context) {
+    final subtitleText =
+        isOnline ? OnlineStatus.format(isOnline: true) : subtitle;
     return CharoAccessibility.contactItem(
       displayName: name,
-      username: subtitle,
+      username: subtitleText,
       isOnline: true,
       isBlocked: false,
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-        leading: _InitialAvatar(avatarText, inCharo: true),
+        leading: _InitialAvatar(
+          avatarText,
+          inCharo: true,
+          isOnline: isOnline,
+        ),
         title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text(
-          subtitle,
+          subtitleText,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: context.typography.bodySmall,
+          style: context.typography.bodySmall?.copyWith(
+            color: isOnline ? const Color(0xFF10B981) : null,
+          ),
         ),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
@@ -677,6 +743,17 @@ class _InCharoTile extends StatelessWidget {
           ],
         ),
         onTap: onTap,
+        onLongPress: () => showCharoContactCard(
+          context,
+          name: name,
+          username: username,
+          phone: phone,
+          avatarUrl: avatarUrl,
+          userId: cardUserId,
+          npub: cardNpub,
+          isOnline: isOnline,
+          lastSeen: lastSeen,
+        ),
       ),
     );
   }

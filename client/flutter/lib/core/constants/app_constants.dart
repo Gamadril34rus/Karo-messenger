@@ -8,8 +8,8 @@ class AppConstants {
 
   // ─── Приложение ───────────────────────────────────────────────
   static const String appName = 'ЧАРО';
-  static const String appVersion = '1.9.3';
-  static const int appBuildNumber = 7;
+  static const String appVersion = '1.9.4';
+  static const int appBuildNumber = 8;
 
   // ─── API ──────────────────────────────────────────────────────
   static const String apiBaseUrl = 'https://api.charo.chat';

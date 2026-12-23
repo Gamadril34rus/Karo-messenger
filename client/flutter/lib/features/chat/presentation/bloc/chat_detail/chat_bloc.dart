@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart' show Value;
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:get_it/get_it.dart';
 
 import '../../../../../core/domain/charo_repository.dart';
 import '../../../../../core/e2ee/e2ee_manager.dart';
@@ -13,7 +14,9 @@ import '../../../../../core/network/p2p_file_service.dart';
 import '../../../../../core/network/ws_client.dart';
 import '../../../../../core/nostr/nostr_service.dart';
 import '../../../../../core/services/autonomous_service.dart';
+import '../../../../../core/services/pinned_messages_service.dart';
 import '../../../../../core/storage/local_db.dart';
+import '../../../../../core/storage/secure_storage.dart';
 import '../../../../../core/utils/logger.dart';
 import '../../../../../shared/widgets/message_bubble.dart' show MessageStatus, Reaction;
 import '../../../data/message_item.dart';
@@ -80,6 +83,21 @@ final class ChatDetailReplySet extends ChatDetailEvent {
 final class ChatDetailEditSet extends ChatDetailEvent {
   final String messageId;
   ChatDetailEditSet({required this.messageId});
+  @override
+  List<Object?> get props => [messageId];
+}
+
+/// Закрепить / открепить сообщение (повторный тап по закреплённому
+/// открепляет). Хранится локально, на этом устройстве.
+final class ChatDetailPinToggled extends ChatDetailEvent {
+  final String messageId;
+  final String messageText;
+  final String? messageSender;
+  ChatDetailPinToggled({
+    required this.messageId,
+    required this.messageText,
+    this.messageSender,
+  });
   @override
   List<Object?> get props => [messageId];
 }
@@ -213,6 +231,9 @@ final class ChatDetailLoaded extends ChatDetailState {
   final String chatId;
   final String chatTitle;
   final bool isOnline;
+
+  /// Время последнего визита собеседника («был(а) в 14:32»)
+  final DateTime? lastSeen;
   final int? memberCount;
   final List<MessageItem> messages;
   final String? typingUserId;
@@ -221,10 +242,16 @@ final class ChatDetailLoaded extends ChatDetailState {
   final bool hasMore;
   final int? disappearingTimer;
 
+  /// Закреплённое сообщение (хранится локально на этом устройстве)
+  final String? pinnedMessageId;
+  final String? pinnedMessageText;
+  final String? pinnedMessageSender;
+
   ChatDetailLoaded({
     required this.chatId,
     this.chatTitle = 'Чат',
     this.isOnline = false,
+    this.lastSeen,
     this.memberCount,
     this.messages = const [],
     this.typingUserId,
@@ -232,11 +259,15 @@ final class ChatDetailLoaded extends ChatDetailState {
     this.editingId,
     this.hasMore = true,
     this.disappearingTimer,
+    this.pinnedMessageId,
+    this.pinnedMessageText,
+    this.pinnedMessageSender,
   });
 
   ChatDetailLoaded copyWith({
     String? chatTitle,
     bool? isOnline,
+    DateTime? lastSeen,
     int? memberCount,
     List<MessageItem>? messages,
     String? typingUserId,
@@ -244,14 +275,19 @@ final class ChatDetailLoaded extends ChatDetailState {
     String? editingId,
     bool? hasMore,
     int? disappearingTimer,
+    String? pinnedMessageId,
+    String? pinnedMessageText,
+    String? pinnedMessageSender,
     bool clearReply = false,
     bool clearEditing = false,
     bool clearTyping = false,
+    bool clearPinned = false,
   }) {
     return ChatDetailLoaded(
       chatId: chatId,
       chatTitle: chatTitle ?? this.chatTitle,
       isOnline: isOnline ?? this.isOnline,
+      lastSeen: lastSeen ?? this.lastSeen,
       memberCount: memberCount ?? this.memberCount,
       messages: messages ?? this.messages,
       typingUserId: clearTyping ? null : (typingUserId ?? this.typingUserId),
@@ -259,11 +295,33 @@ final class ChatDetailLoaded extends ChatDetailState {
       editingId: clearEditing ? null : (editingId ?? this.editingId),
       hasMore: hasMore ?? this.hasMore,
       disappearingTimer: disappearingTimer ?? this.disappearingTimer,
+      pinnedMessageId:
+          clearPinned ? null : (pinnedMessageId ?? this.pinnedMessageId),
+      pinnedMessageText:
+          clearPinned ? null : (pinnedMessageText ?? this.pinnedMessageText),
+      pinnedMessageSender: clearPinned
+          ? null
+          : (pinnedMessageSender ?? this.pinnedMessageSender),
     );
   }
 
   @override
-  List<Object?> get props => [chatId, chatTitle, isOnline, memberCount, messages, typingUserId, replyToId, editingId, hasMore, disappearingTimer];
+  List<Object?> get props => [
+        chatId,
+        chatTitle,
+        isOnline,
+        lastSeen,
+        memberCount,
+        messages,
+        typingUserId,
+        replyToId,
+        editingId,
+        hasMore,
+        disappearingTimer,
+        pinnedMessageId,
+        pinnedMessageText,
+        pinnedMessageSender,
+      ];
 }
 
 final class ChatDetailError extends ChatDetailState {
@@ -303,6 +361,7 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
     on<ChatDetailTypingStopped>(_onTypingStopped);
     on<ChatDetailReplySet>(_onReplySet);
     on<ChatDetailEditSet>(_onEditSet);
+    on<ChatDetailPinToggled>(_onPinToggled);
     on<ChatDetailForwardRequested>(_onForwardRequested);
     on<ChatDetailMediaPicked>(_onMediaPicked);
     on<ChatDetailVoiceRecorded>(_onVoiceRecorded);
@@ -332,12 +391,15 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
       final localMessages = await _localDb.getMessages(event.chatId);
       final localChat = await _getLocalChat(event.chatId);
 
+      final pinned = await PinnedMessagesStore.get(event.chatId);
       if (localMessages.isNotEmpty && localChat != null) {
         emit(ChatDetailLoaded(
           chatId: event.chatId,
           chatTitle: localChat.title ?? 'Чат',
-          isOnline: localChat.isMuted,
           messages: localMessages.map(_localMessageToItem).toList(),
+          pinnedMessageId: pinned?['id'],
+          pinnedMessageText: pinned?['text'],
+          pinnedMessageSender: pinned?['sender'],
         ));
       }
 
@@ -347,6 +409,9 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
           chatId: event.chatId,
           chatTitle: localChat?.title ?? 'Чат',
           messages: localMessages.map(_localMessageToItem).toList(),
+          pinnedMessageId: pinned?['id'],
+          pinnedMessageText: pinned?['text'],
+          pinnedMessageSender: pinned?['sender'],
         ));
         return;
       }
@@ -357,10 +422,38 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
       // Кэшируем в локальную БД
       await _cacheMessages(event.chatId, serverMessages);
 
+      // Статус собеседника в личном чате: «в сети» / «был(а) в …» —
+      // берём из списка участников (у остальных участников чата статус не показываем)
+      var peerOnline = false;
+      DateTime? peerLastSeen;
+      if (!event.chatId.startsWith('nostr:')) {
+        try {
+          final myId = await GetIt.instance<SecureStorageHelper>().getUserId();
+          final members = await _repository.getChatMembers(event.chatId);
+          final peer = members.length == 2
+              ? members.firstWhere(
+                  (m) => m.userId != myId,
+                  orElse: () => members.first,
+                )
+              : null;
+          if (peer != null) {
+            peerOnline = peer.isOnline;
+            peerLastSeen = peer.lastSeen;
+          }
+        } catch (e) {
+          logger.w('Peer status fetch failed: $e');
+        }
+      }
+
       emit(ChatDetailLoaded(
         chatId: event.chatId,
         chatTitle: localChat?.title ?? 'Чат',
+        isOnline: peerOnline,
+        lastSeen: peerLastSeen,
         messages: serverMessages,
+        pinnedMessageId: pinned?['id'],
+        pinnedMessageText: pinned?['text'],
+        pinnedMessageSender: pinned?['sender'],
       ));
     } on CharoApiException catch (e) {
       emit(ChatDetailError(message: e.message));
@@ -501,6 +594,37 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
     final current = state;
     if (current is ChatDetailLoaded) {
       emit(current.copyWith(editingId: event.messageId));
+    }
+  }
+
+  /// Закрепить / открепить сообщение. Хранится локально: закрепление
+  /// видно на этом устройстве сразу, баннер вверху чата.
+  Future<void> _onPinToggled(
+    ChatDetailPinToggled event,
+    Emitter<ChatDetailState> emit,
+  ) async {
+    final current = state;
+    if (current is! ChatDetailLoaded) return;
+    try {
+      if (current.pinnedMessageId == event.messageId) {
+        // Уже закреплено — открепляем
+        await PinnedMessagesStore.unpin(current.chatId);
+        emit(current.copyWith(clearPinned: true));
+      } else {
+        await PinnedMessagesStore.pin(
+          current.chatId,
+          messageId: event.messageId,
+          text: event.messageText,
+          sender: event.messageSender,
+        );
+        emit(current.copyWith(
+          pinnedMessageId: event.messageId,
+          pinnedMessageText: event.messageText,
+          pinnedMessageSender: event.messageSender,
+        ));
+      }
+    } catch (e) {
+      logger.e('Pin toggle error: $e');
     }
   }
 

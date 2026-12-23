@@ -307,6 +307,7 @@ class ChatMemberResult {
   final String? avatarUrl;
   final String role;
   final bool isOnline;
+  final DateTime? lastSeen;
 
   const ChatMemberResult({
     required this.userId,
@@ -315,6 +316,7 @@ class ChatMemberResult {
     this.avatarUrl,
     this.role = 'MEMBER',
     this.isOnline = false,
+    this.lastSeen,
   });
 }
 
@@ -331,11 +333,17 @@ class UserSearchResult {
   final String? displayName;
   final String? avatarUrl;
 
+  /// Статус пользователя: в сети / время последнего визита.
+  final bool isOnline;
+  final DateTime? lastSeen;
+
   const UserSearchResult({
     required this.userId,
     required this.username,
     this.displayName,
     this.avatarUrl,
+    this.isOnline = false,
+    this.lastSeen,
   });
 }
 

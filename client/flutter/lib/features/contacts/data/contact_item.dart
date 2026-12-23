@@ -7,12 +7,17 @@ class ContactItem {
   final String? avatarUrl;
   final bool isOnline;
 
+  /// Последний визит — для статуса «был(а) …» (как в привычных
+  /// мессенджерах); null, если пользователь скрыл время визита.
+  final DateTime? lastSeen;
+
   const ContactItem({
     required this.userId,
     required this.displayName,
     required this.username,
     this.avatarUrl,
     this.isOnline = false,
+    this.lastSeen,
   });
 }
 
@@ -27,6 +32,7 @@ class PhoneUser {
   final String? avatarUrl;
   final String? nostrNpub;
   final bool isOnline;
+  final DateTime? lastSeen;
 
   const PhoneUser({
     required this.userId,
@@ -36,6 +42,7 @@ class PhoneUser {
     this.avatarUrl,
     this.nostrNpub,
     this.isOnline = false,
+    this.lastSeen,
   });
 }
 

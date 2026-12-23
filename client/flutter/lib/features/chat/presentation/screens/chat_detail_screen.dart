@@ -11,6 +11,7 @@ import 'package:file_picker/file_picker.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/domain/charo_repository.dart';
+import '../../../../core/haptic/haptic_service.dart';
 import '../../../../core/network/p2p_file_service.dart';
 import '../../../../core/nostr/nostr_service.dart';
 import '../../../../core/services/reactions_service.dart';
@@ -20,6 +21,7 @@ import '../../../../core/services/media_viewer_service.dart';
 import '../../../../core/services/voice_message_service.dart';
 import '../../../../core/services/offline_sync_service.dart';
 import '../../../../core/services/file_upload_service.dart';
+import '../../../../core/utils/online_status.dart';
 import '../../../../core/services/chat_wallpaper_store.dart';
 import '../../../../shared/widgets/charo_widgets.dart';
 import '../bloc/chat_detail/chat_bloc.dart';
@@ -416,12 +418,37 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
                             ),
                           );
                         }
-                        return ListView.builder(
-                          controller: _scrollController,
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          itemCount: messages.length,
-                          itemBuilder: (context, index) =>
-                              _buildMessage(context, messages[index]),
+                        final loaded = state as ChatDetailLoaded;
+                        return Column(
+                          children: [
+                            if (loaded.pinnedMessageId != null)
+                              _PinnedBanner(
+                                text: loaded.pinnedMessageText ?? '',
+                                sender: loaded.pinnedMessageSender,
+                                onUnpin: () {
+                                  HapticService.instance.light();
+                                  context.read<ChatDetailBloc>().add(
+                                        ChatDetailPinToggled(
+                                          messageId: loaded.pinnedMessageId!,
+                                          messageText:
+                                              loaded.pinnedMessageText ?? '',
+                                          messageSender:
+                                              loaded.pinnedMessageSender,
+                                        ),
+                                      );
+                                },
+                              ),
+                            Expanded(
+                              child: ListView.builder(
+                                controller: _scrollController,
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 8),
+                                itemCount: messages.length,
+                                itemBuilder: (context, index) =>
+                                    _buildMessage(context, messages[index]),
+                              ),
+                            ),
+                          ],
                         );
                       },
                     ),
@@ -443,6 +470,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
       builder: (context, state) {
         final chatTitle = state is ChatDetailLoaded ? state.chatTitle : 'Чат';
         final isOnline = state is ChatDetailLoaded ? state.isOnline : false;
+        final lastSeen = state is ChatDetailLoaded ? state.lastSeen : null;
         final memberCount = state is ChatDetailLoaded
             ? state.memberCount
             : null;
@@ -468,11 +496,16 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
                       ),
                     ),
                     Text(
+                      // Личный чат: «в сети» / «был(а) в 14:32»;
+                      // групповой — количество участников
                       isOnline
                           ? 'в сети'
                           : memberCount != null
-                          ? '$memberCount участников'
-                          : 'был(а) недавно',
+                              ? '$memberCount участников'
+                              : OnlineStatus.format(
+                                  isOnline: false,
+                                  lastSeen: lastSeen,
+                                ),
                       style: context.typography.bodySmall?.copyWith(
                         color: isOnline
                             ? context.success
@@ -530,6 +563,12 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
         ),
       );
     }
+  }
+
+  /// Закреплено ли это сообщение сейчас (баннер вверху чата)
+  bool _isPinned(MessageItem msg) {
+    final state = context.read<ChatDetailBloc>().state;
+    return state is ChatDetailLoaded && state.pinnedMessageId == msg.id;
   }
 
   // ─── Input Bar ──────────────────────────────────────────────────
@@ -913,9 +952,17 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
               CharoTile(
                 icon: Icons.push_pin_outlined,
                 iconColor: context.colors.primary,
-                title: 'Закрепить',
+                title: _isPinned(msg) ? 'Открепить' : 'Закрепить',
                 onTap: () {
                   Navigator.pop(ctx);
+                  HapticService.instance.light();
+                  context.read<ChatDetailBloc>().add(
+                        ChatDetailPinToggled(
+                          messageId: msg.id,
+                          messageText: msg.text ?? '',
+                          messageSender: msg.isMe ? null : msg.senderName,
+                        ),
+                      );
                 },
               ),
               CharoTile(
@@ -1588,6 +1635,75 @@ class _P2pProgressDialog extends StatelessWidget {
         },
       ),
       actions: [TextButton(onPressed: onCancel, child: const Text('Отменить'))],
+    );
+  }
+}
+
+/// Баннер закреплённого сообщения — как в привычных мессенджерах:
+/// висит вверху чата, тап по крестику открепляет.
+class _PinnedBanner extends StatelessWidget {
+  final String text;
+  final String? sender;
+  final VoidCallback onUnpin;
+
+  const _PinnedBanner({
+    required this.text,
+    this.sender,
+    required this.onUnpin,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: context.colors.primary.withOpacity(0.07),
+      child: InkWell(
+        onTap: onUnpin,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Row(
+            children: [
+              Icon(
+                Icons.push_pin,
+                size: 18,
+                color: context.colors.primary,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Закреплённое сообщение',
+                      style: context.typography.labelSmall?.copyWith(
+                        color: context.colors.primary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    if (text.isNotEmpty)
+                      Text(
+                        sender != null && sender!.isNotEmpty
+                            ? '$sender: $text'
+                            : text,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.typography.bodySmall,
+                      ),
+                  ],
+                ),
+              ),
+              IconButton(
+                icon: Icon(
+                  Icons.close,
+                  size: 18,
+                  color: context.colors.onSurface.withOpacity(0.5),
+                ),
+                tooltip: 'Открепить',
+                onPressed: onUnpin,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

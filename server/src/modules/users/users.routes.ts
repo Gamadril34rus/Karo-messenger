@@ -359,6 +359,7 @@ export async function usersRoutes(fastify: FastifyInstance) {
         displayName: true,
         avatarUrl: true,
         isOnline: true,
+        lastSeen: true,
         nostrNpub: true,
       },
       orderBy: { username: 'asc' },
@@ -371,6 +372,7 @@ export async function usersRoutes(fastify: FastifyInstance) {
       displayName: u.displayName,
       avatarUrl: u.avatarUrl,
       isOnline: u.isOnline,
+      lastSeen: u.lastSeen,
       nostrNpub: u.nostrNpub,
     }));
 

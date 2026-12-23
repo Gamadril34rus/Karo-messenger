@@ -9,6 +9,8 @@ import '../../../../core/domain/charo_repository.dart';
 import '../../../../core/haptic/haptic_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/chat_opener.dart';
+import '../../../../core/utils/online_status.dart';
+import '../../../../shared/widgets/charo_contact_card.dart';
 import '../../../chat/data/chat_item.dart';
 import '../../../chat/data/message_item.dart';
 import '../../../contacts/data/contact_item.dart';
@@ -144,18 +146,40 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                         ListTile(
                           contentPadding:
                               const EdgeInsets.symmetric(horizontal: 16),
-                          leading: CircleAvatar(
-                            radius: 24,
-                            backgroundColor:
-                                context.colors.primary.withOpacity(0.15),
-                            child: Text(
-                              _initial(u.displayName ?? u.username),
-                              style: TextStyle(
-                                color: context.colors.primary,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 18,
+                          leading: Stack(
+                            children: [
+                              CircleAvatar(
+                                radius: 24,
+                                backgroundColor:
+                                    context.colors.primary.withOpacity(0.15),
+                                child: Text(
+                                  _initial(u.displayName ?? u.username),
+                                  style: TextStyle(
+                                    color: context.colors.primary,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 18,
+                                  ),
+                                ),
                               ),
-                            ),
+                              if (u.isOnline)
+                                Positioned(
+                                  right: 0,
+                                  bottom: 0,
+                                  child: Container(
+                                    width: 14,
+                                    height: 14,
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF10B981),
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: Theme.of(context)
+                                            .scaffoldBackgroundColor,
+                                        width: 2.5,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                           title: Text(
                             (u.displayName?.isNotEmpty ?? false)
@@ -165,12 +189,17 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                             overflow: TextOverflow.ellipsis,
                           ),
                           subtitle: Text(
-                            u.username.isNotEmpty
-                                ? '@${u.username}'
-                                : 'Пользователь ЧАРО',
+                            OnlineStatus.format(
+                              isOnline: u.isOnline,
+                              lastSeen: u.lastSeen,
+                            ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: context.typography.bodySmall,
+                            style: context.typography.bodySmall?.copyWith(
+                              color: u.isOnline
+                                  ? const Color(0xFF10B981)
+                                  : null,
+                            ),
                           ),
                           trailing: Icon(
                             Icons.chevron_right,
@@ -184,6 +213,17 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                               name: u.displayName ?? u.username,
                             );
                           },
+                          onLongPress: () => showCharoContactCard(
+                            context,
+                            name: (u.displayName?.isNotEmpty ?? false)
+                                ? u.displayName!
+                                : u.username,
+                            username: u.username,
+                            avatarUrl: u.avatarUrl,
+                            userId: u.userId,
+                            isOnline: u.isOnline,
+                            lastSeen: u.lastSeen,
+                          ),
                         ),
                     ],
                     if (_chats.isNotEmpty) ...[
@@ -257,32 +297,59 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                         ListTile(
                           contentPadding:
                               const EdgeInsets.symmetric(horizontal: 16),
-                          leading: CircleAvatar(
-                            radius: 24,
-                            backgroundColor:
-                                context.colors.primary.withOpacity(0.15),
-                            child: Text(
-                              _initial(c.displayName),
-                              style: TextStyle(
-                                color: context.colors.primary,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 18,
+                          leading: Stack(
+                            children: [
+                              CircleAvatar(
+                                radius: 24,
+                                backgroundColor:
+                                    context.colors.primary.withOpacity(0.15),
+                                child: Text(
+                                  _initial(c.displayName),
+                                  style: TextStyle(
+                                    color: context.colors.primary,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 18,
+                                  ),
+                                ),
                               ),
-                            ),
+                              if (c.isOnline)
+                                Positioned(
+                                  right: 0,
+                                  bottom: 0,
+                                  child: Container(
+                                    width: 14,
+                                    height: 14,
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF10B981),
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: Theme.of(context)
+                                            .scaffoldBackgroundColor,
+                                        width: 2.5,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                           title: Text(
                             c.displayName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          subtitle: c.username.isNotEmpty
-                              ? Text(
-                                  '@${c.username}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: context.typography.bodySmall,
-                                )
-                              : null,
+                          subtitle: Text(
+                            OnlineStatus.format(
+                              isOnline: c.isOnline,
+                              lastSeen: c.lastSeen,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.typography.bodySmall?.copyWith(
+                              color: c.isOnline
+                                  ? const Color(0xFF10B981)
+                                  : null,
+                            ),
+                          ),
                           onTap: () async {
                             await ChatOpener.openPrivateChat(
                               context,
@@ -290,6 +357,15 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                               name: c.displayName,
                             );
                           },
+                          onLongPress: () => showCharoContactCard(
+                            context,
+                            name: c.displayName,
+                            username: c.username,
+                            avatarUrl: c.avatarUrl,
+                            userId: c.userId,
+                            isOnline: c.isOnline,
+                            lastSeen: c.lastSeen,
+                          ),
                         ),
                     ],
                   ],
