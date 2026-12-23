@@ -6,8 +6,10 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/haptic/haptic_service.dart';
+import '../../../../i18n/localizations_delegate.dart';
 import '../../../../shared/widgets/charo_widgets.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
+import '../bloc/settings_bloc.dart';
 
 /// Главный экран настроек — премиальный вид с grouped sections,
 /// CharoCard группами, gradient header, и premium tiles.
@@ -16,18 +18,29 @@ class SettingsMainScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = CharoLocalizations.of(context);
+    // Подзаголовок языка — название выбранного языка
+    final settings = context.watch<SettingsBloc>().state;
+    final langSubtitle = settings.language == 'system'
+        ? l10n['system_language']
+        : (AppConstants.supportedLanguages[settings.language] ??
+              l10n['system_language']);
+
     return BlocListener<AuthBloc, AuthState>(
       listener: (context, state) {
         if (state is AuthAccountDeleted) {
           _showRecoveryCodeDialog(context, state.accountId, state.recoveryCode);
         } else if (state is AuthError) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(state.message), backgroundColor: context.colors.error),
+            SnackBar(
+              content: Text(state.message),
+              backgroundColor: context.colors.error,
+            ),
           );
         }
       },
       child: Scaffold(
-        appBar: AppBar(title: const Text('Настройки')),
+        appBar: AppBar(title: Text(l10n['settings'])),
         body: ListView(
           padding: const EdgeInsets.only(bottom: 32),
           children: [
@@ -51,20 +64,29 @@ class SettingsMainScreen extends StatelessWidget {
                       fallbackText: 'П',
                       showRing: true,
                       ringWidth: 2,
-                      ringColors: [context.colors.primary, context.colors.secondary],
+                      ringColors: [
+                        context.colors.primary,
+                        context.colors.secondary,
+                      ],
                     ),
                     const SizedBox(width: 16),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Пользователь', style: context.typography.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          )),
+                          Text(
+                            l10n['user'],
+                            style: context.typography.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                           const SizedBox(height: 2),
-                          Text('@username', style: context.typography.bodyMedium?.copyWith(
-                            color: context.colors.onSurface.withOpacity(0.6),
-                          )),
+                          Text(
+                            '@username',
+                            style: context.typography.bodyMedium?.copyWith(
+                              color: context.colors.onSurface.withOpacity(0.6),
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -75,7 +97,11 @@ class SettingsMainScreen extends StatelessWidget {
                         color: context.colors.outline,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Icon(Icons.chevron_right, size: 20, color: context.colors.onSurface.withOpacity(0.5)),
+                      child: Icon(
+                        Icons.chevron_right,
+                        size: 20,
+                        color: context.colors.onSurface.withOpacity(0.5),
+                      ),
                     ),
                   ],
                 ),
@@ -84,34 +110,34 @@ class SettingsMainScreen extends StatelessWidget {
 
             // ── Account & privacy ─────────────────────────────────
             CharoSection(
-              title: 'Аккаунт и приватность',
+              title: l10n['account_privacy'],
               children: [
                 CharoTile(
                   icon: Icons.lock_outline,
                   iconColor: const Color(0xFF8B5CF6),
-                  title: 'Конфиденциальность',
-                  subtitle: 'Кто видит профиль, кто может писать',
+                  title: l10n['privacy'],
+                  subtitle: l10n['privacy_subtitle'],
                   onTap: () => context.go('/settings/privacy'),
                 ),
                 CharoTile(
                   icon: Icons.notifications_outlined,
                   iconColor: const Color(0xFFF59E0B),
-                  title: 'Уведомления',
-                  subtitle: 'Звуки, вибрация, тихие часы',
+                  title: l10n['notifications'],
+                  subtitle: l10n['notifications_subtitle'],
                   onTap: () => context.go('/settings/notifications'),
                 ),
                 CharoTile(
                   icon: Icons.devices_outlined,
                   iconColor: const Color(0xFF06B6D4),
-                  title: 'Устройства',
-                  subtitle: 'Активные сессии',
+                  title: l10n['devices'],
+                  subtitle: l10n['active_sessions'],
                   onTap: () => context.go('/settings/privacy'),
                 ),
                 CharoTile(
                   icon: Icons.security_outlined,
                   iconColor: const Color(0xFF10B981),
-                  title: 'Двухфакторная аутентификация',
-                  subtitle: 'Защита аккаунта',
+                  title: l10n['two_fa'],
+                  subtitle: l10n['two_fa_subtitle'],
                   onTap: () => context.go('/settings/privacy'),
                 ),
               ],
@@ -119,27 +145,27 @@ class SettingsMainScreen extends StatelessWidget {
 
             // ── Appearance ─────────────────────────────────────────
             CharoSection(
-              title: 'Внешний вид',
+              title: l10n['appearance'],
               children: [
                 CharoTile(
                   icon: Icons.palette_outlined,
                   iconColor: const Color(0xFFEC4899),
-                  title: 'Оформление',
-                  subtitle: 'Тема, цвет акцента, фон чатов',
+                  title: l10n['appearance'],
+                  subtitle: l10n['appearance_subtitle'],
                   onTap: () => context.go('/settings/appearance'),
                 ),
                 CharoTile(
                   icon: Icons.text_fields,
                   iconColor: const Color(0xFF3B82F6),
-                  title: 'Размер текста',
-                  subtitle: 'Крошечный — огромный',
+                  title: l10n['font_size'],
+                  subtitle: l10n['text_size_subtitle'],
                   onTap: () => context.go('/settings/appearance'),
                 ),
                 CharoTile(
                   icon: Icons.language,
                   iconColor: const Color(0xFF2563EB),
-                  title: 'Язык',
-                  subtitle: 'Русский',
+                  title: l10n['language'],
+                  subtitle: langSubtitle,
                   onTap: () => context.go('/settings/language'),
                 ),
               ],
@@ -147,41 +173,41 @@ class SettingsMainScreen extends StatelessWidget {
 
             // ── Chats ──────────────────────────────────────────────
             CharoSection(
-              title: 'Чаты',
+              title: l10n['chats'],
               children: [
                 CharoTile(
                   icon: Icons.chat_bubble_outline,
                   iconColor: const Color(0xFF2563EB),
-                  title: 'Настройки чатов',
-                  subtitle: 'Архив, папки, поведение',
+                  title: l10n['chat_settings'],
+                  subtitle: l10n['chat_settings_subtitle'],
                   onTap: () => context.go('/settings/storage'),
                 ),
                 CharoTile(
                   icon: Icons.emoji_emotions_outlined,
                   iconColor: const Color(0xFFF59E0B),
-                  title: 'Стикеры и эмодзи',
-                  subtitle: 'Управление паками, импорт',
-                  onTap: () => context.go('/chats'),
+                  title: l10n['stickers_and_emoji'],
+                  subtitle: l10n['stickers_subtitle'],
+                  onTap: () => context.go('/sticker-import'),
                 ),
               ],
             ),
 
             // ── Media & storage ────────────────────────────────────
             CharoSection(
-              title: 'Медиа и хранилище',
+              title: l10n['media_and_storage'],
               children: [
                 CharoTile(
                   icon: Icons.photo_size_select_large_outlined,
                   iconColor: const Color(0xFFEF4444),
-                  title: 'Качество медиа',
-                  subtitle: 'Фото, видео, голос при отправке',
+                  title: l10n['media_quality'],
+                  subtitle: l10n['media_quality_subtitle'],
                   onTap: () => context.go('/settings/media-quality'),
                 ),
                 CharoTile(
                   icon: Icons.storage_outlined,
                   iconColor: const Color(0xFF8B5CF6),
-                  title: 'Хранилище',
-                  subtitle: 'Кэш, автоскачивание, лимиты',
+                  title: l10n['storage'],
+                  subtitle: l10n['storage_subtitle'],
                   onTap: () => context.go('/settings/storage'),
                 ),
               ],
@@ -189,27 +215,27 @@ class SettingsMainScreen extends StatelessWidget {
 
             // ── Network ────────────────────────────────────────────
             CharoSection(
-              title: 'Сеть и доступность',
+              title: l10n['network_availability'],
               children: [
                 CharoTile(
                   icon: Icons.wifi_outlined,
                   iconColor: const Color(0xFF10B981),
-                  title: 'Сеть и прокси',
-                  subtitle: 'Прокси, VPN, DNS, приоритет Wi-Fi',
+                  title: l10n['network_proxy'],
+                  subtitle: l10n['network_proxy_subtitle'],
                   onTap: () => context.go('/settings/network'),
                 ),
                 CharoTile(
                   icon: Icons.battery_charging_full,
                   iconColor: const Color(0xFFF59E0B),
-                  title: 'Энергопотребление',
-                  subtitle: 'Режим экономии, фоновые процессы',
+                  title: l10n['energy'],
+                  subtitle: l10n['energy_subtitle'],
                   onTap: () => context.go('/settings/energy'),
                 ),
                 CharoTile(
                   icon: Icons.visibility_outlined,
                   iconColor: const Color(0xFF06B6D4),
-                  title: 'Доступность',
-                  subtitle: 'Статус, автоответчик',
+                  title: l10n['accessibility'],
+                  subtitle: l10n['accessibility_subtitle'],
                   onTap: () => context.go('/settings/notifications'),
                 ),
               ],
@@ -217,13 +243,13 @@ class SettingsMainScreen extends StatelessWidget {
 
             // ── AI assistant ───────────────────────────────────────
             CharoSection(
-              title: 'AI-ассистент',
+              title: l10n['ai_assistant'],
               children: [
                 CharoTile(
                   icon: Icons.smart_toy_outlined,
                   iconColor: context.colors.primary,
-                  title: 'Настройки AI',
-                  subtitle: 'Модель, голос, поведение',
+                  title: l10n['ai_settings'],
+                  subtitle: l10n['ai_settings_subtitle'],
                   onTap: () => context.go('/ai'),
                 ),
               ],
@@ -231,13 +257,13 @@ class SettingsMainScreen extends StatelessWidget {
 
             // ── About ──────────────────────────────────────────────
             CharoSection(
-              title: 'О ЧАРО',
+              title: l10n['about_charo'],
               children: [
                 CharoTile(
                   icon: Icons.info_outline,
                   iconColor: context.colors.primary,
-                  title: 'О ЧАРО',
-                  subtitle: 'Версия ${AppConstants.appVersion}',
+                  title: l10n['about_charo'],
+                  subtitle: '${l10n['version']} ${AppConstants.appVersion}',
                   onTap: () => context.go('/settings/about'),
                 ),
               ],
@@ -249,10 +275,15 @@ class SettingsMainScreen extends StatelessWidget {
               child: OutlinedButton.icon(
                 onPressed: () => _showDeleteAccountDialog(context),
                 icon: const Icon(Icons.delete_forever, color: Colors.red),
-                label: const Text('Удалить аккаунт', style: TextStyle(color: Colors.red)),
+                label: Text(
+                  l10n['delete_account'],
+                  style: const TextStyle(color: Colors.red),
+                ),
                 style: OutlinedButton.styleFrom(
                   side: const BorderSide(color: Colors.red, width: 1.5),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
                   minimumSize: const Size(double.infinity, 52),
                 ),
               ),
@@ -298,12 +329,17 @@ class SettingsMainScreen extends StatelessWidget {
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Отмена'),
+          ),
           FilledButton(
             onPressed: () {
               if (controller.text == 'DELETE') {
                 Navigator.pop(ctx);
-                context.read<AuthBloc>().add(AuthDeleteAccountRequested(confirmation: 'DELETE'));
+                context.read<AuthBloc>().add(
+                  AuthDeleteAccountRequested(confirmation: 'DELETE'),
+                );
               }
             },
             style: FilledButton.styleFrom(backgroundColor: Colors.red),
@@ -314,23 +350,31 @@ class SettingsMainScreen extends StatelessWidget {
     );
   }
 
-  void _showRecoveryCodeDialog(BuildContext context, String accountId, String recoveryCode) {
+  void _showRecoveryCodeDialog(
+    BuildContext context,
+    String accountId,
+    String recoveryCode,
+  ) {
     HapticService.instance.heavy();
     showDialog(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Row(children: [
-          Icon(Icons.restore, color: Color(0xFF10B981), size: 28),
-          SizedBox(width: 12),
-          Text('Аккаунт удалён'),
-        ]),
+        title: const Row(
+          children: [
+            Icon(Icons.restore, color: Color(0xFF10B981), size: 28),
+            SizedBox(width: 12),
+            Text('Аккаунт удалён'),
+          ],
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Ваш аккаунт был удалён. Для восстановления используйте код ниже:'),
+            const Text(
+              'Ваш аккаунт был удалён. Для восстановления используйте код ниже:',
+            ),
             const SizedBox(height: 16),
             CharoCard(
               padding: const EdgeInsets.all(16),
@@ -338,10 +382,13 @@ class SettingsMainScreen extends StatelessWidget {
               borderColor: context.success.withOpacity(0.4),
               child: Column(
                 children: [
-                  Text('Код восстановления', style: context.typography.labelMedium?.copyWith(
-                    color: context.success,
-                    fontWeight: FontWeight.w700,
-                  )),
+                  Text(
+                    'Код восстановления',
+                    style: context.typography.labelMedium?.copyWith(
+                      color: context.success,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                   const SizedBox(height: 8),
                   SelectableText(
                     recoveryCode,
@@ -375,10 +422,10 @@ class SettingsMainScreen extends StatelessWidget {
           FilledButton(
             onPressed: () {
               Navigator.pop(ctx);
-              context.go('/auth/recover', extra: {
-                'accountId': accountId,
-                'recoveryCode': recoveryCode,
-              });
+              context.go(
+                '/auth/recover',
+                extra: {'accountId': accountId, 'recoveryCode': recoveryCode},
+              );
             },
             child: const Text('Восстановить сейчас'),
           ),

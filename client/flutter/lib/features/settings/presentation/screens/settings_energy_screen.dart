@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../shared/widgets/charo_widgets.dart';
+import '../../../../i18n/localizations_delegate.dart';
 
 /// Настройки энергопотребления — премиальный grouped layout
 class SettingsEnergyScreen extends StatefulWidget {
@@ -22,7 +23,7 @@ class _SettingsEnergyScreenState extends State<SettingsEnergyScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Энергопотребление')),
+      appBar: AppBar(title: Text(CharoLocalizations.of(context)['energy'])),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 32),
         children: [
@@ -31,20 +32,32 @@ class _SettingsEnergyScreenState extends State<SettingsEnergyScreen> {
             margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             padding: const EdgeInsets.all(16),
             gradientColors: _powerSaving
-                ? [context.success.withOpacity(0.1), context.colors.outlineVariant]
+                ? [
+                    context.success.withOpacity(0.1),
+                    context.colors.outlineVariant,
+                  ]
                 : null,
             borderWidth: _powerSaving ? 1.5 : 0,
             borderColor: _powerSaving ? context.success.withOpacity(0.5) : null,
             child: CharoSwitchTile(
               icon: Icons.battery_saver,
-              iconColor: _powerSaving ? context.success : context.colors.onSurface.withOpacity(0.7),
+              iconColor: _powerSaving
+                  ? context.success
+                  : context.colors.onSurface.withOpacity(0.7),
               title: 'Режим экономии',
               subtitle: 'Снижает фоновую активность и частоту синхронизации',
               value: _powerSaving,
               onChanged: (v) => setState(() {
                 _powerSaving = v;
-                if (v) { _backgroundSync = false; _reduceAnimations = true; _syncIntervalMinutes = 60; }
-                else { _backgroundSync = true; _reduceAnimations = false; _syncIntervalMinutes = 15; }
+                if (v) {
+                  _backgroundSync = false;
+                  _reduceAnimations = true;
+                  _syncIntervalMinutes = 60;
+                } else {
+                  _backgroundSync = true;
+                  _reduceAnimations = false;
+                  _syncIntervalMinutes = 15;
+                }
               }),
             ),
           ),
@@ -98,20 +111,34 @@ class _SettingsEnergyScreenState extends State<SettingsEnergyScreen> {
 
   void _pickSyncInterval() => showModalBottomSheet(
     context: context,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
     builder: (ctx) => SafeArea(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('Интервал синхронизации', style: context.typography.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
+            Text(
+              'Интервал синхронизации',
+              style: context.typography.titleLarge?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
             const SizedBox(height: 12),
-            ...[5, 15, 30, 60].map((v) => CharoTile(
-              title: '$v минут',
-              trailing: _syncIntervalMinutes == v ? Icon(Icons.check_circle, color: context.colors.primary) : null,
-              onTap: () { setState(() => _syncIntervalMinutes = v); Navigator.pop(ctx); },
-            )),
+            ...[5, 15, 30, 60].map(
+              (v) => CharoTile(
+                title: '$v минут',
+                trailing: _syncIntervalMinutes == v
+                    ? Icon(Icons.check_circle, color: context.colors.primary)
+                    : null,
+                onTap: () {
+                  setState(() => _syncIntervalMinutes = v);
+                  Navigator.pop(ctx);
+                },
+              ),
+            ),
           ],
         ),
       ),

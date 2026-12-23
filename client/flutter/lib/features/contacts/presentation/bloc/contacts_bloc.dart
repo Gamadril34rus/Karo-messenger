@@ -10,33 +10,67 @@ import '../../../../core/utils/logger.dart';
 import '../../data/contact_item.dart';
 
 // Events
-sealed class ContactsEvent extends Equatable { @override List<Object?> get props => []; }
+sealed class ContactsEvent extends Equatable {
+  @override
+  List<Object?> get props => [];
+}
+
 final class ContactsLoadRequested extends ContactsEvent {}
+
 final class ContactsSyncRequested extends ContactsEvent {}
+
 final class ContactAdded extends ContactsEvent {
   final String identifier;
   ContactAdded({required this.identifier});
-  @override List<Object?> get props => [identifier];
+  @override
+  List<Object?> get props => [identifier];
 }
+
 final class ContactDeleted extends ContactsEvent {
   final String userId;
   ContactDeleted({required this.userId});
-  @override List<Object?> get props => [userId];
+  @override
+  List<Object?> get props => [userId];
+}
+
+/// Импорт контактов устройства (после выдачи разрешения):
+/// сохраняются локально — список контактов наполняется без сервера.
+final class ContactsDeviceImported extends ContactsEvent {
+  final List<DeviceContactEntry> entries;
+  ContactsDeviceImported({required this.entries});
+  @override
+  List<Object?> get props => [entries];
+}
+
+/// Простейшая запись контакта устройства: имя + телефон.
+class DeviceContactEntry {
+  final String displayName;
+  final String phone;
+  const DeviceContactEntry({required this.displayName, required this.phone});
 }
 
 // States
-sealed class ContactsState extends Equatable { @override List<Object?> get props => []; }
+sealed class ContactsState extends Equatable {
+  @override
+  List<Object?> get props => [];
+}
+
 final class ContactsInitial extends ContactsState {}
+
 final class ContactsLoading extends ContactsState {}
+
 final class ContactsLoaded extends ContactsState {
   final List<ContactItem> contacts;
   ContactsLoaded({required this.contacts});
-  @override List<Object?> get props => [contacts];
+  @override
+  List<Object?> get props => [contacts];
 }
+
 final class ContactsError extends ContactsState {
   final String message;
   ContactsError({required this.message});
-  @override List<Object?> get props => [message];
+  @override
+  List<Object?> get props => [message];
 }
 
 // BLoC
@@ -45,23 +79,31 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
   final db.AppDatabase _localDb;
 
   ContactsBloc({required CharoRepository repository, db.AppDatabase? localDb})
-      : _repository = repository,
-        _localDb = localDb ?? db.AppDatabase(),
-        super(ContactsInitial()) {
+    : _repository = repository,
+      _localDb = localDb ?? db.AppDatabase(),
+      super(ContactsInitial()) {
     on<ContactsLoadRequested>(_onLoadRequested);
     on<ContactsSyncRequested>(_onSyncRequested);
     on<ContactAdded>(_onContactAdded);
     on<ContactDeleted>(_onContactDeleted);
+    on<ContactsDeviceImported>(_onDeviceImported);
   }
 
-  Future<void> _onLoadRequested(ContactsLoadRequested event, Emitter<ContactsState> emit) async {
+  Future<void> _onLoadRequested(
+    ContactsLoadRequested event,
+    Emitter<ContactsState> emit,
+  ) async {
     emit(ContactsLoading());
 
     // Try loading from local cache first
     try {
       final cachedContacts = await _localDb.getAllContacts();
       if (cachedContacts.isNotEmpty) {
-        emit(ContactsLoaded(contacts: cachedContacts.map(_localContactToItem).toList()));
+        emit(
+          ContactsLoaded(
+            contacts: cachedContacts.map(_localContactToItem).toList(),
+          ),
+        );
       }
     } catch (e) {
       logger.w('Contacts local cache load failed: $e');
@@ -85,17 +127,78 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
     }
   }
 
-  Future<void> _onSyncRequested(ContactsSyncRequested event, Emitter<ContactsState> emit) async {
+  Future<void> _onSyncRequested(
+    ContactsSyncRequested event,
+    Emitter<ContactsState> emit,
+  ) async {
     await _repository.syncContacts([]);
     add(ContactsLoadRequested());
   }
 
-  Future<void> _onContactAdded(ContactAdded event, Emitter<ContactsState> emit) async {
-    await _repository.addContact(event.identifier);
+  Future<void> _onContactAdded(
+    ContactAdded event,
+    Emitter<ContactsState> emit,
+  ) async {
+    // Автономный режим: контакт сохраняем локально (сервера нет)
+    if (await AutonomousService.isActive()) {
+      try {
+        final id =
+            'device-${event.identifier.replaceAll(RegExp(r'[^0-9+]'), '')}';
+        await _localDb.insertContact(
+          db.LocalContactsCompanion.insert(
+            id: id,
+            userId: id,
+            contactUserId: id,
+            displayName: Value(event.identifier),
+          ),
+        );
+      } catch (e) {
+        logger.w('Failed to add local contact: $e');
+      }
+      add(ContactsLoadRequested());
+      return;
+    }
+    try {
+      await _repository.addContact(event.identifier);
+    } on CharoApiException catch (e) {
+      logger.w('Add contact failed: ${e.message}');
+    }
     add(ContactsLoadRequested());
   }
 
-  Future<void> _onContactDeleted(ContactDeleted event, Emitter<ContactsState> emit) async {
+  Future<void> _onDeviceImported(
+    ContactsDeviceImported event,
+    Emitter<ContactsState> emit,
+  ) async {
+    // Сохраняем контакты устройства в локальную базу — они попадают
+    // в общий список и в выбор участников чата.
+    var saved = 0;
+    for (final entry in event.entries) {
+      try {
+        final digits = entry.phone.replaceAll(RegExp(r'[^0-9]'), '');
+        if (digits.length < 5) continue;
+        final id = 'device-$digits';
+        await _localDb.insertContact(
+          db.LocalContactsCompanion.insert(
+            id: id,
+            userId: id,
+            contactUserId: id,
+            displayName: Value(entry.displayName),
+          ),
+        );
+        saved++;
+      } catch (_) {
+        // дубликат или ошибка записи — пропускаем
+      }
+    }
+    logger.i('Device contacts imported: $saved');
+    add(ContactsLoadRequested());
+  }
+
+  Future<void> _onContactDeleted(
+    ContactDeleted event,
+    Emitter<ContactsState> emit,
+  ) async {
     await _repository.deleteContact(event.userId);
 
     // Remove from local DB
@@ -107,7 +210,13 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
 
     final current = state;
     if (current is ContactsLoaded) {
-      emit(ContactsLoaded(contacts: current.contacts.where((c) => c.userId != event.userId).toList()));
+      emit(
+        ContactsLoaded(
+          contacts: current.contacts
+              .where((c) => c.userId != event.userId)
+              .toList(),
+        ),
+      );
     }
   }
 
@@ -117,12 +226,14 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
     try {
       await _localDb.deleteAllContacts();
       for (final contact in contacts) {
-        await _localDb.insertContact(db.LocalContactsCompanion.insert(
-          id: contact.userId,
-          userId: contact.userId,
-          contactUserId: contact.userId,
-          displayName: Value(contact.displayName),
-        ));
+        await _localDb.insertContact(
+          db.LocalContactsCompanion.insert(
+            id: contact.userId,
+            userId: contact.userId,
+            contactUserId: contact.userId,
+            displayName: Value(contact.displayName),
+          ),
+        );
       }
     } catch (e) {
       logger.w('Failed to persist contacts to local DB: $e');

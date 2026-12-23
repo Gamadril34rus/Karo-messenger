@@ -71,7 +71,15 @@ final class AuthRegisterRequested extends AuthEvent {
   });
 
   @override
-  List<Object?> get props => [username, displayName, phone, email, consentGiven, ageConfirmed, termsAccepted];
+  List<Object?> get props => [
+    username,
+    displayName,
+    phone,
+    email,
+    consentGiven,
+    ageConfirmed,
+    termsAccepted,
+  ];
 }
 
 /// OAuth авторизация
@@ -129,7 +137,10 @@ final class AuthAccountRecoveryRequested extends AuthEvent {
   final String accountId;
   final String recoveryCode;
 
-  AuthAccountRecoveryRequested({required this.accountId, required this.recoveryCode});
+  AuthAccountRecoveryRequested({
+    required this.accountId,
+    required this.recoveryCode,
+  });
 
   @override
   List<Object?> get props => [accountId, recoveryCode];
@@ -231,10 +242,10 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     required CharoRepository repository,
     required SecureStorageHelper secureStorage,
     required WsClient wsClient,
-  })  : _repository = repository,
-        _secureStorage = secureStorage,
-        _wsClient = wsClient,
-        super(AuthInitial()) {
+  }) : _repository = repository,
+       _secureStorage = secureStorage,
+       _wsClient = wsClient,
+       super(AuthInitial()) {
     on<AuthCheckRequested>(_onCheckRequested);
     on<AuthLoginRequested>(_onLoginRequested);
     on<AuthOtpSubmitted>(_onOtpSubmitted);
@@ -255,8 +266,17 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   ) async {
     emit(AuthLoading());
     try {
-      final token = await _secureStorage.getAccessToken();
-      if (token == null) {
+      var token = await _secureStorage.getAccessToken();
+
+      // Автономный режим мог «потерять» маркер в secure storage
+      // (Keystore недоступен, восстановление бэкапа) — восстанавливаем
+      // сессию по флагу в SharedPreferences и продолжаем без сервера.
+      if (token == null || token.isEmpty) {
+        await AutonomousService.restoreSession(_secureStorage);
+        token = await _secureStorage.getAccessToken();
+      }
+
+      if (token == null || token.isEmpty) {
         emit(AuthUnauthenticated());
         return;
       }
@@ -268,11 +288,13 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         if (uid != null && uid.isNotEmpty) {
           AutonomousService.setLocalUserId(uid);
         }
-        emit(AuthAuthenticated(
-          userId: AutonomousService.localUserId,
-          username: 'me',
-          displayName: 'Я',
-        ));
+        emit(
+          AuthAuthenticated(
+            userId: AutonomousService.localUserId,
+            username: 'me',
+            displayName: 'Я',
+          ),
+        );
         return;
       }
 
@@ -288,12 +310,14 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       // Инициализация звуков уведомлений
       await NotificationService.instance.initialize();
 
-      emit(AuthAuthenticated(
-        userId: profile.userId,
-        username: profile.username,
-        displayName: profile.displayName,
-        avatarUrl: profile.avatarUrl,
-      ));
+      emit(
+        AuthAuthenticated(
+          userId: profile.userId,
+          username: profile.username,
+          displayName: profile.displayName,
+          avatarUrl: profile.avatarUrl,
+        ),
+      );
     } catch (e) {
       logger.w('Auth check failed: $e');
       // Пробуем обновить токен
@@ -315,10 +339,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     try {
       await _repository.login(event.identifier, event.method);
 
-      emit(AuthOtpSent(
-        identifier: event.identifier,
-        method: event.method,
-      ));
+      emit(AuthOtpSent(identifier: event.identifier, method: event.method));
     } on CharoApiException catch (e) {
       emit(AuthError(message: e.message));
     } catch (e) {
@@ -334,15 +355,19 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     emit(AuthLoading());
     try {
       final result = await _repository.verifyOtp(
-        event.identifier, event.code, event.method,
+        event.identifier,
+        event.code,
+        event.method,
       );
 
       // Check if 2FA is required
       if (result.requires2fa) {
-        emit(Auth2faRequired(
-          tempToken: result.tempToken ?? '',
-          identifier: event.identifier,
-        ));
+        emit(
+          Auth2faRequired(
+            tempToken: result.tempToken ?? '',
+            identifier: event.identifier,
+          ),
+        );
         return;
       }
 
@@ -361,12 +386,14 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       // Инициализация звуков уведомлений
       await NotificationService.instance.initialize();
 
-      emit(AuthAuthenticated(
-        userId: result.userId,
-        username: result.username,
-        displayName: result.displayName,
-        avatarUrl: result.avatarUrl,
-      ));
+      emit(
+        AuthAuthenticated(
+          userId: result.userId,
+          username: result.username,
+          displayName: result.displayName,
+          avatarUrl: result.avatarUrl,
+        ),
+      );
     } on CharoApiException catch (e) {
       emit(AuthError(message: e.message));
     }
@@ -416,7 +443,9 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       );
 
       // The BLoC fetches the redirect URL — UI layer handles the actual redirect
-      logger.i('OAuth ${event.provider}: redirect URL received — UI handles redirect');
+      logger.i(
+        'OAuth ${event.provider}: redirect URL received — UI handles redirect',
+      );
     } on CharoApiException catch (e) {
       emit(AuthError(message: e.message));
     }
@@ -450,11 +479,13 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         _secureStorage,
         GetIt.instance<db.AppDatabase>(),
       );
-      emit(AuthAuthenticated(
-        userId: AutonomousService.localUserId,
-        username: 'me',
-        displayName: 'Я',
-      ));
+      emit(
+        AuthAuthenticated(
+          userId: AutonomousService.localUserId,
+          username: 'me',
+          displayName: 'Я',
+        ),
+      );
     } catch (e) {
       logger.e('Autonomous login error: $e');
       emit(AuthError(message: 'Не удалось запустить автономный режим'));
@@ -477,7 +508,12 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
 
       await _wsClient.disconnect();
       await _secureStorage.clearAll();
-      emit(AuthAccountDeleted(accountId: result.accountId, recoveryCode: result.recoveryCode));
+      emit(
+        AuthAccountDeleted(
+          accountId: result.accountId,
+          recoveryCode: result.recoveryCode,
+        ),
+      );
     } on CharoApiException catch (e) {
       emit(AuthError(message: e.message));
     }
@@ -491,7 +527,8 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     emit(AuthLoading());
     try {
       final result = await _repository.recoverAccount(
-        event.accountId, event.recoveryCode,
+        event.accountId,
+        event.recoveryCode,
       );
 
       await _saveTokens(
@@ -506,12 +543,14 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       await E2EEKeyManager.instance.initialize(profile.userId);
       await NotificationService.instance.initialize();
 
-      emit(AuthAuthenticated(
-        userId: profile.userId,
-        username: profile.username,
-        displayName: profile.displayName,
-        avatarUrl: profile.avatarUrl,
-      ));
+      emit(
+        AuthAuthenticated(
+          userId: profile.userId,
+          username: profile.username,
+          displayName: profile.displayName,
+          avatarUrl: profile.avatarUrl,
+        ),
+      );
     } on CharoApiException catch (e) {
       emit(AuthError(message: e.message));
     } catch (e) {
@@ -539,9 +578,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   ) async {
     emit(AuthLoading());
     try {
-      final result = await _repository.verify2fa(
-        event.tempToken, event.code,
-      );
+      final result = await _repository.verify2fa(event.tempToken, event.code);
 
       await _saveTokens(
         accessToken: result.accessToken,
@@ -558,12 +595,14 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       // Инициализация звуков уведомлений
       await NotificationService.instance.initialize();
 
-      emit(AuthAuthenticated(
-        userId: result.userId,
-        username: result.username,
-        displayName: result.displayName,
-        avatarUrl: result.avatarUrl,
-      ));
+      emit(
+        AuthAuthenticated(
+          userId: result.userId,
+          username: result.username,
+          displayName: result.displayName,
+          avatarUrl: result.avatarUrl,
+        ),
+      );
     } on CharoApiException catch (e) {
       emit(AuthError(message: e.message));
     }

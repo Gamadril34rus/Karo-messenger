@@ -11,6 +11,7 @@ import '../../../../core/domain/charo_repository.dart';
 import '../../../../core/haptic/haptic_service.dart';
 import '../../../../core/utils/logger.dart';
 import '../../../../shared/widgets/charo_widgets.dart';
+import '../../../../i18n/localizations_delegate.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
 
 /// Настройки конфиденциальности — премиальный grouped layout
@@ -36,7 +37,7 @@ class _SettingsPrivacyScreenState extends State<SettingsPrivacyScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Конфиденциальность')),
+      appBar: AppBar(title: Text(CharoLocalizations.of(context)['privacy'])),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 32),
         children: [
@@ -48,33 +49,53 @@ class _SettingsPrivacyScreenState extends State<SettingsPrivacyScreen> {
                 icon: Icons.person_outline,
                 iconColor: const Color(0xFF2563EB),
                 title: 'Профиль',
-                subtitle: 'Имя, био, аватарка — ${_privacyLabel(_profileVisibility)}',
+                subtitle:
+                    'Имя, био, аватарка — ${_privacyLabel(_profileVisibility)}',
                 trailing: _PrivacyChip(value: _profileVisibility),
-                onTap: () => _showPrivacyPicker('Профиль', _profileVisibility, (v) => setState(() => _profileVisibility = v)),
+                onTap: () => _showPrivacyPicker(
+                  'Профиль',
+                  _profileVisibility,
+                  (v) => setState(() => _profileVisibility = v),
+                ),
               ),
               CharoTile(
                 icon: Icons.access_time,
                 iconColor: const Color(0xFFF59E0B),
                 title: 'Был(а) в сети',
-                subtitle: 'Время последнего посещения — ${_privacyLabel(_lastSeenVisibility)}',
+                subtitle:
+                    'Время последнего посещения — ${_privacyLabel(_lastSeenVisibility)}',
                 trailing: _PrivacyChip(value: _lastSeenVisibility),
-                onTap: () => _showPrivacyPicker('Был(а) в сети', _lastSeenVisibility, (v) => setState(() => _lastSeenVisibility = v)),
+                onTap: () => _showPrivacyPicker(
+                  'Был(а) в сети',
+                  _lastSeenVisibility,
+                  (v) => setState(() => _lastSeenVisibility = v),
+                ),
               ),
               CharoTile(
                 icon: Icons.image_outlined,
                 iconColor: const Color(0xFFEC4899),
                 title: 'Аватарка',
-                subtitle: 'Ваша фотография — ${_privacyLabel(_avatarVisibility)}',
+                subtitle:
+                    'Ваша фотография — ${_privacyLabel(_avatarVisibility)}',
                 trailing: _PrivacyChip(value: _avatarVisibility),
-                onTap: () => _showPrivacyPicker('Аватарка', _avatarVisibility, (v) => setState(() => _avatarVisibility = v)),
+                onTap: () => _showPrivacyPicker(
+                  'Аватарка',
+                  _avatarVisibility,
+                  (v) => setState(() => _avatarVisibility = v),
+                ),
               ),
               CharoTile(
                 icon: Icons.phone_outlined,
                 iconColor: const Color(0xFF10B981),
                 title: 'Номер телефона',
-                subtitle: 'Ваш номер в профиле — ${_privacyLabel(_phoneVisibility)}',
+                subtitle:
+                    'Ваш номер в профиле — ${_privacyLabel(_phoneVisibility)}',
                 trailing: _PrivacyChip(value: _phoneVisibility),
-                onTap: () => _showPrivacyPicker('Номер телефона', _phoneVisibility, (v) => setState(() => _phoneVisibility = v)),
+                onTap: () => _showPrivacyPicker(
+                  'Номер телефона',
+                  _phoneVisibility,
+                  (v) => setState(() => _phoneVisibility = v),
+                ),
               ),
             ],
           ),
@@ -89,23 +110,37 @@ class _SettingsPrivacyScreenState extends State<SettingsPrivacyScreen> {
                 title: 'Кто может писать',
                 subtitle: 'Личные сообщения — ${_privacyLabel(_whoCanMessage)}',
                 trailing: _PrivacyChip(value: _whoCanMessage),
-                onTap: () => _showPrivacyPicker('Кто может писать', _whoCanMessage, (v) => setState(() => _whoCanMessage = v)),
+                onTap: () => _showPrivacyPicker(
+                  'Кто может писать',
+                  _whoCanMessage,
+                  (v) => setState(() => _whoCanMessage = v),
+                ),
               ),
               CharoTile(
                 icon: Icons.group_outlined,
                 iconColor: const Color(0xFF8B5CF6),
                 title: 'Кто может добавлять в группы',
-                subtitle: 'Приглашения в группы — ${_privacyLabel(_whoCanAddToGroups)}',
+                subtitle:
+                    'Приглашения в группы — ${_privacyLabel(_whoCanAddToGroups)}',
                 trailing: _PrivacyChip(value: _whoCanAddToGroups),
-                onTap: () => _showPrivacyPicker('Добавление в группы', _whoCanAddToGroups, (v) => setState(() => _whoCanAddToGroups = v)),
+                onTap: () => _showPrivacyPicker(
+                  'Добавление в группы',
+                  _whoCanAddToGroups,
+                  (v) => setState(() => _whoCanAddToGroups = v),
+                ),
               ),
               CharoTile(
                 icon: Icons.call_outlined,
                 iconColor: const Color(0xFF06B6D4),
                 title: 'Кто может звонить',
-                subtitle: 'Голосовые и видеозвонки — ${_privacyLabel(_whoCanCall)}',
+                subtitle:
+                    'Голосовые и видеозвонки — ${_privacyLabel(_whoCanCall)}',
                 trailing: _PrivacyChip(value: _whoCanCall),
-                onTap: () => _showPrivacyPicker('Кто может звонить', _whoCanCall, (v) => setState(() => _whoCanCall = v)),
+                onTap: () => _showPrivacyPicker(
+                  'Кто может звонить',
+                  _whoCanCall,
+                  (v) => setState(() => _whoCanCall = v),
+                ),
               ),
             ],
           ),
@@ -205,7 +240,10 @@ class _SettingsPrivacyScreenState extends State<SettingsPrivacyScreen> {
                 _showRecoveryCodeDialog(state.accountId, state.recoveryCode);
               } else if (state is AuthError) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(state.message), backgroundColor: context.colors.error),
+                  SnackBar(
+                    content: Text(state.message),
+                    backgroundColor: context.colors.error,
+                  ),
                 );
               }
             },
@@ -218,14 +256,23 @@ class _SettingsPrivacyScreenState extends State<SettingsPrivacyScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(children: [
-                      Icon(Icons.warning_amber_outlined, color: Colors.red, size: 20),
-                      const SizedBox(width: 8),
-                      Text('Удаление аккаунта', style: context.typography.titleMedium?.copyWith(
-                        color: Colors.red,
-                        fontWeight: FontWeight.w600,
-                      )),
-                    ]),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.warning_amber_outlined,
+                          color: Colors.red,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Удаление аккаунта',
+                          style: context.typography.titleMedium?.copyWith(
+                            color: Colors.red,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 8),
                     Text(
                       'При удалении аккаунта все ваши данные, включая сообщения, '
@@ -239,12 +286,25 @@ class _SettingsPrivacyScreenState extends State<SettingsPrivacyScreen> {
                       builder: (context, state) {
                         final isLoading = state is AuthLoading;
                         return OutlinedButton.icon(
-                          onPressed: isLoading ? null : () => _showDeleteDialog(context),
-                          icon: const Icon(Icons.delete_forever, color: Colors.red),
-                          label: const Text('Удалить аккаунт', style: TextStyle(color: Colors.red)),
+                          onPressed: isLoading
+                              ? null
+                              : () => _showDeleteDialog(context),
+                          icon: const Icon(
+                            Icons.delete_forever,
+                            color: Colors.red,
+                          ),
+                          label: const Text(
+                            'Удалить аккаунт',
+                            style: TextStyle(color: Colors.red),
+                          ),
                           style: OutlinedButton.styleFrom(
-                            side: const BorderSide(color: Colors.red, width: 1.5),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                            side: const BorderSide(
+                              color: Colors.red,
+                              width: 1.5,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
                           ),
                         );
                       },
@@ -260,7 +320,9 @@ class _SettingsPrivacyScreenState extends State<SettingsPrivacyScreen> {
   }
 
   String _privacyLabel(String key) {
-    return AppConstants.privacyLevels.firstWhere((l) => l['key'] == key)['label']!;
+    return AppConstants.privacyLevels.firstWhere(
+      (l) => l['key'] == key,
+    )['label']!;
   }
 
   String _disappearingTimerLabel() {
@@ -291,7 +353,11 @@ class _SettingsPrivacyScreenState extends State<SettingsPrivacyScreen> {
 
   // ─── Privacy Picker ────────────────────────────────────────────
 
-  void _showPrivacyPicker(String title, String currentValue, ValueChanged<String> onChanged) {
+  void _showPrivacyPicker(
+    String title,
+    String currentValue,
+    ValueChanged<String> onChanged,
+  ) {
     showModalBottomSheet(
       context: context,
       shape: const RoundedRectangleBorder(
@@ -303,18 +369,34 @@ class _SettingsPrivacyScreenState extends State<SettingsPrivacyScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(title, style: Theme.of(ctx).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
+              Text(
+                title,
+                style: Theme.of(
+                  ctx,
+                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600),
+              ),
               const SizedBox(height: 16),
-              ...AppConstants.privacyLevels.map((level) => CharoTile(
-                title: level['label']!,
-                trailing: currentValue == level['key']
-                    ? Icon(Icons.check_circle, color: Theme.of(ctx).colorScheme.primary)
-                    : Icon(Icons.circle_outlined, size: 20, color: Theme.of(ctx).colorScheme.onSurface.withOpacity(0.3)),
-                onTap: () {
-                  onChanged(level['key']!);
-                  Navigator.pop(ctx);
-                },
-              )),
+              ...AppConstants.privacyLevels.map(
+                (level) => CharoTile(
+                  title: level['label']!,
+                  trailing: currentValue == level['key']
+                      ? Icon(
+                          Icons.check_circle,
+                          color: Theme.of(ctx).colorScheme.primary,
+                        )
+                      : Icon(
+                          Icons.circle_outlined,
+                          size: 20,
+                          color: Theme.of(
+                            ctx,
+                          ).colorScheme.onSurface.withOpacity(0.3),
+                        ),
+                  onTap: () {
+                    onChanged(level['key']!);
+                    Navigator.pop(ctx);
+                  },
+                ),
+              ),
             ],
           ),
         ),
@@ -332,9 +414,7 @@ class _SettingsPrivacyScreenState extends State<SettingsPrivacyScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => _AppLockSettingsSheet(
-        onChanged: () => setState(() {}),
-      ),
+      builder: (ctx) => _AppLockSettingsSheet(onChanged: () => setState(() {})),
     );
   }
 
@@ -368,20 +448,32 @@ class _SettingsPrivacyScreenState extends State<SettingsPrivacyScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(children: [
-                Container(
-                  width: 48, height: 48,
-                  decoration: BoxDecoration(
-                    color: context.success.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(14),
+              Row(
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: context.success.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(
+                      Icons.enhanced_encryption,
+                      color: context.success,
+                      size: 24,
+                    ),
                   ),
-                  child: Icon(Icons.enhanced_encryption, color: context.success, size: 24),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text('Секретные чаты', style: context.typography.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
-                ),
-              ]),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Секретные чаты',
+                      style: context.typography.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 20),
               CharoCard(
                 padding: const EdgeInsets.all(16),
@@ -390,22 +482,49 @@ class _SettingsPrivacyScreenState extends State<SettingsPrivacyScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Как работают секретные чаты ЧАРО:', style: context.typography.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    )),
+                    Text(
+                      'Как работают секретные чаты ЧАРО:',
+                      style: context.typography.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                     const SizedBox(height: 12),
-                    _InfoRow(icon: Icons.lock, color: context.success,
-                      text: 'Шифрование: протокол Signal (AES-256-CBC + HKDF-SHA256)'),
-                    _InfoRow(icon: Icons.key, color: context.warning,
-                      text: 'Ключи: генерируются на устройстве, сервер не имеет доступа'),
-                    _InfoRow(icon: Icons.devices, color: context.info,
-                      text: 'Привязка: секретный чат привязан к одному устройству'),
-                    _InfoRow(icon: Icons.timer, color: const Color(0xFF8B5CF6),
-                      text: 'Исчезание: можно задать таймер автоудаления сообщений'),
-                    _InfoRow(icon: Icons.visibility_off, color: Colors.red,
-                      text: 'Без пересылки: сообщения нельзя переслать из секретного чата'),
-                    _InfoRow(icon: Icons.cloud_off, color: context.colors.onSurface.withOpacity(0.7),
-                      text: 'Без облака: сообщения не хранятся на сервере после доставки'),
+                    _InfoRow(
+                      icon: Icons.lock,
+                      color: context.success,
+                      text:
+                          'Шифрование: протокол Signal (AES-256-CBC + HKDF-SHA256)',
+                    ),
+                    _InfoRow(
+                      icon: Icons.key,
+                      color: context.warning,
+                      text:
+                          'Ключи: генерируются на устройстве, сервер не имеет доступа',
+                    ),
+                    _InfoRow(
+                      icon: Icons.devices,
+                      color: context.info,
+                      text:
+                          'Привязка: секретный чат привязан к одному устройству',
+                    ),
+                    _InfoRow(
+                      icon: Icons.timer,
+                      color: const Color(0xFF8B5CF6),
+                      text:
+                          'Исчезание: можно задать таймер автоудаления сообщений',
+                    ),
+                    _InfoRow(
+                      icon: Icons.visibility_off,
+                      color: Colors.red,
+                      text:
+                          'Без пересылки: сообщения нельзя переслать из секретного чата',
+                    ),
+                    _InfoRow(
+                      icon: Icons.cloud_off,
+                      color: context.colors.onSurface.withOpacity(0.7),
+                      text:
+                          'Без облака: сообщения не хранятся на сервере после доставки',
+                    ),
                     const SizedBox(height: 12),
                     Text(
                       'Для создания секретного чата нажмите «Новый секретный чат» '
@@ -446,34 +565,50 @@ class _SettingsPrivacyScreenState extends State<SettingsPrivacyScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('Таймер исчезающих сообщений', style: Theme.of(ctx).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
+              Text(
+                'Таймер исчезающих сообщений',
+                style: Theme.of(
+                  ctx,
+                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600),
+              ),
               const SizedBox(height: 8),
-              Text('По умолчанию для всех новых чатов', style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                color: Theme.of(ctx).colorScheme.onSurface.withOpacity(0.5),
-              )),
+              Text(
+                'По умолчанию для всех новых чатов',
+                style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(ctx).colorScheme.onSurface.withOpacity(0.5),
+                ),
+              ),
               const SizedBox(height: 16),
               // Off option
               CharoTile(
                 title: 'Выкл',
                 subtitle: 'Сообщения не удаляются автоматически',
                 trailing: _disappearingTimerSeconds == 0
-                    ? Icon(Icons.check_circle, color: Theme.of(ctx).colorScheme.primary)
+                    ? Icon(
+                        Icons.check_circle,
+                        color: Theme.of(ctx).colorScheme.primary,
+                      )
                     : null,
                 onTap: () {
                   setState(() => _disappearingTimerSeconds = 0);
                   Navigator.pop(ctx);
                 },
               ),
-              ...AppConstants.disappearingTimers.map((seconds) => CharoTile(
-                title: _formatTimerSeconds(seconds),
-                trailing: _disappearingTimerSeconds == seconds
-                    ? Icon(Icons.check_circle, color: Theme.of(ctx).colorScheme.primary)
-                    : null,
-                onTap: () {
-                  setState(() => _disappearingTimerSeconds = seconds);
-                  Navigator.pop(ctx);
-                },
-              )),
+              ...AppConstants.disappearingTimers.map(
+                (seconds) => CharoTile(
+                  title: _formatTimerSeconds(seconds),
+                  trailing: _disappearingTimerSeconds == seconds
+                      ? Icon(
+                          Icons.check_circle,
+                          color: Theme.of(ctx).colorScheme.primary,
+                        )
+                      : null,
+                  onTap: () {
+                    setState(() => _disappearingTimerSeconds = seconds);
+                    Navigator.pop(ctx);
+                  },
+                ),
+              ),
             ],
           ),
         ),
@@ -489,11 +624,13 @@ class _SettingsPrivacyScreenState extends State<SettingsPrivacyScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Row(children: [
-          Icon(Icons.warning_amber, color: Colors.red, size: 28),
-          SizedBox(width: 12),
-          Text('Удалить аккаунт?'),
-        ]),
+        title: const Row(
+          children: [
+            Icon(Icons.warning_amber, color: Colors.red, size: 28),
+            SizedBox(width: 12),
+            Text('Удалить аккаунт?'),
+          ],
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -509,11 +646,17 @@ class _SettingsPrivacyScreenState extends State<SettingsPrivacyScreen> {
               'Введите DELETE для подтверждения:',
             ),
             const SizedBox(height: 8),
-            TextField(controller: controller, decoration: const InputDecoration(hintText: 'DELETE')),
+            TextField(
+              controller: controller,
+              decoration: const InputDecoration(hintText: 'DELETE'),
+            ),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Отмена'),
+          ),
           FilledButton(
             onPressed: () {
               if (controller.text == 'DELETE') {
@@ -541,16 +684,20 @@ class _SettingsPrivacyScreenState extends State<SettingsPrivacyScreen> {
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Row(children: [
-          Icon(Icons.restore, color: Color(0xFF10B981), size: 28),
-          SizedBox(width: 12),
-          Text('Аккаунт удалён'),
-        ]),
+        title: const Row(
+          children: [
+            Icon(Icons.restore, color: Color(0xFF10B981), size: 28),
+            SizedBox(width: 12),
+            Text('Аккаунт удалён'),
+          ],
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Ваш аккаунт был удалён. Для восстановления используйте код ниже:'),
+            const Text(
+              'Ваш аккаунт был удалён. Для восстановления используйте код ниже:',
+            ),
             const SizedBox(height: 16),
             CharoCard(
               padding: const EdgeInsets.all(16),
@@ -558,10 +705,13 @@ class _SettingsPrivacyScreenState extends State<SettingsPrivacyScreen> {
               borderColor: context.success.withOpacity(0.4),
               child: Column(
                 children: [
-                  Text('Код восстановления', style: context.typography.labelMedium?.copyWith(
-                    color: context.success,
-                    fontWeight: FontWeight.w700,
-                  )),
+                  Text(
+                    'Код восстановления',
+                    style: context.typography.labelMedium?.copyWith(
+                      color: context.success,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                   const SizedBox(height: 8),
                   SelectableText(
                     recoveryCode,
@@ -595,10 +745,10 @@ class _SettingsPrivacyScreenState extends State<SettingsPrivacyScreen> {
           FilledButton(
             onPressed: () {
               Navigator.pop(ctx);
-              context.go('/auth/recover', extra: {
-                'accountId': accountId,
-                'recoveryCode': recoveryCode,
-              });
+              context.go(
+                '/auth/recover',
+                extra: {'accountId': accountId, 'recoveryCode': recoveryCode},
+              );
             },
             child: const Text('Восстановить сейчас'),
           ),
@@ -633,20 +783,32 @@ class _AppLockSettingsSheetState extends State<_AppLockSettingsSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(children: [
-              Container(
-                width: 48, height: 48,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF8B5CF6).withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(14),
+            Row(
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF8B5CF6).withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: const Icon(
+                    Icons.lock_outline,
+                    color: Color(0xFF8B5CF6),
+                    size: 24,
+                  ),
                 ),
-                child: const Icon(Icons.lock_outline, color: Color(0xFF8B5CF6), size: 24),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text('Блокировка приложения', style: context.typography.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
-              ),
-            ]),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Блокировка приложения',
+                    style: context.typography.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 24),
 
             // Enable toggle
@@ -665,15 +827,30 @@ class _AppLockSettingsSheetState extends State<_AppLockSettingsSheet> {
 
             // Method picker (visible only if lock enabled)
             if (_lockEnabled) ...[
-              Text('Метод блокировки', style: context.typography.labelMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              )),
+              Text(
+                'Метод блокировки',
+                style: context.typography.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
               const SizedBox(height: 8),
               SegmentedButton<String>(
                 segments: [
-                  ButtonSegment(value: 'pin', label: const Text('PIN'), icon: const Icon(Icons.dialpad)),
-                  ButtonSegment(value: 'biometric', label: const Text('Биометрия'), icon: const Icon(Icons.fingerprint)),
-                  ButtonSegment(value: 'pattern', label: const Text('Ключ'), icon: const Icon(Icons.pattern)),
+                  ButtonSegment(
+                    value: 'pin',
+                    label: const Text('PIN'),
+                    icon: const Icon(Icons.dialpad),
+                  ),
+                  ButtonSegment(
+                    value: 'biometric',
+                    label: const Text('Биометрия'),
+                    icon: const Icon(Icons.fingerprint),
+                  ),
+                  ButtonSegment(
+                    value: 'pattern',
+                    label: const Text('Ключ'),
+                    icon: const Icon(Icons.pattern),
+                  ),
                 ],
                 selected: {_lockMethod},
                 onSelectionChanged: (v) {
@@ -687,9 +864,12 @@ class _AppLockSettingsSheetState extends State<_AppLockSettingsSheet> {
               const SizedBox(height: 16),
 
               // Auto-lock timeout
-              Text('Автоблокировка', style: context.typography.labelMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              )),
+              Text(
+                'Автоблокировка',
+                style: context.typography.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
               const SizedBox(height: 8),
               DropdownButtonFormField<int>(
                 value: _autoLockTimeout,
@@ -765,14 +945,18 @@ class _ActiveSessionsSheetState extends State<_ActiveSessionsSheet> {
       final repository = sl<CharoRepository>();
       final sessions = await repository.getSessions();
       setState(() {
-        _sessions = sessions.map((s) => _SessionInfo(
-          id: s.id,
-          deviceName: s.deviceName,
-          platform: '',
-          ip: s.ip ?? '',
-          lastActive: s.lastActive.toIso8601String(),
-          isCurrent: s.isCurrent,
-        )).toList();
+        _sessions = sessions
+            .map(
+              (s) => _SessionInfo(
+                id: s.id,
+                deviceName: s.deviceName,
+                platform: '',
+                ip: s.ip ?? '',
+                lastActive: s.lastActive.toIso8601String(),
+                isCurrent: s.isCurrent,
+              ),
+            )
+            .toList();
         _isLoading = false;
       });
     } catch (e) {
@@ -802,48 +986,72 @@ class _ActiveSessionsSheetState extends State<_ActiveSessionsSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(children: [
-              Container(
-                width: 48, height: 48,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF06B6D4).withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(14),
+            Row(
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF06B6D4).withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: const Icon(
+                    Icons.devices_outlined,
+                    color: Color(0xFF06B6D4),
+                    size: 24,
+                  ),
                 ),
-                child: const Icon(Icons.devices_outlined, color: Color(0xFF06B6D4), size: 24),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text('Активные сессии', style: context.typography.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
-              ),
-            ]),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Активные сессии',
+                    style: context.typography.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 16),
 
             if (_isLoading)
               const Center(child: CircularProgressIndicator())
             else
-              ..._sessions.map((session) => CharoTile(
-                icon: session.isCurrent ? Icons.phone_android : Icons.devices,
-                iconColor: session.isCurrent ? context.success : const Color(0xFF06B6D4),
-                title: session.deviceName,
-                subtitle: '${session.platform} • ${session.ip} • ${session.lastActive}',
-                trailing: session.isCurrent
-                    ? CharoBadge(count: 1, size: 16, color: context.success)
-                    : IconButton(
-                        icon: Icon(Icons.close, color: Colors.red, size: 20),
-                        onPressed: () => _terminateSession(session.id),
-                      ),
-                onLongPress: !session.isCurrent ? () => _terminateSession(session.id) : null,
-              )),
+              ..._sessions.map(
+                (session) => CharoTile(
+                  icon: session.isCurrent ? Icons.phone_android : Icons.devices,
+                  iconColor: session.isCurrent
+                      ? context.success
+                      : const Color(0xFF06B6D4),
+                  title: session.deviceName,
+                  subtitle:
+                      '${session.platform} • ${session.ip} • ${session.lastActive}',
+                  trailing: session.isCurrent
+                      ? CharoBadge(count: 1, size: 16, color: context.success)
+                      : IconButton(
+                          icon: Icon(Icons.close, color: Colors.red, size: 20),
+                          onPressed: () => _terminateSession(session.id),
+                        ),
+                  onLongPress: !session.isCurrent
+                      ? () => _terminateSession(session.id)
+                      : null,
+                ),
+              ),
 
             if (_sessions.length > 1) ...[
               const SizedBox(height: 16),
               OutlinedButton.icon(
                 onPressed: _terminateAllOtherSessions,
                 icon: const Icon(Icons.logout, color: Colors.red),
-                label: const Text('Завершить все другие сессии', style: TextStyle(color: Colors.red)),
+                label: const Text(
+                  'Завершить все другие сессии',
+                  style: TextStyle(color: Colors.red),
+                ),
                 style: OutlinedButton.styleFrom(
                   side: const BorderSide(color: Colors.red, width: 1.5),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
                 ),
               ),
             ],
@@ -870,7 +1078,10 @@ class _ActiveSessionsSheetState extends State<_ActiveSessionsSheet> {
         _sessions = _sessions.where((s) => s.id != sessionId).toList();
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Сессия завершена'), backgroundColor: Colors.green),
+        const SnackBar(
+          content: Text('Сессия завершена'),
+          backgroundColor: Colors.green,
+        ),
       );
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -889,7 +1100,10 @@ class _ActiveSessionsSheetState extends State<_ActiveSessionsSheet> {
         _sessions = _sessions.where((s) => s.isCurrent).toList();
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Все другие сессии завершены'), backgroundColor: Colors.green),
+        const SnackBar(
+          content: Text('Все другие сессии завершены'),
+          backgroundColor: Colors.green,
+        ),
       );
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -949,17 +1163,22 @@ class _PrivacyChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = AppConstants.privacyLevels.firstWhere((l) => l['key'] == value)['label']!;
+    final label = AppConstants.privacyLevels.firstWhere(
+      (l) => l['key'] == value,
+    )['label']!;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: context.colors.primary.withOpacity(0.1),
         borderRadius: BorderRadius.circular(8),
       ),
-      child: Text(label, style: context.typography.labelMedium?.copyWith(
-        color: context.colors.primary,
-        fontWeight: FontWeight.w600,
-      )),
+      child: Text(
+        label,
+        style: context.typography.labelMedium?.copyWith(
+          color: context.colors.primary,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
     );
   }
 }

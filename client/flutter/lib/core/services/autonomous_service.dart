@@ -51,6 +51,35 @@ class AutonomousService {
     return false;
   }
 
+  /// Восстановить автономную сессию после перезапуска приложения:
+  /// маркер в secure storage мог не прочитаться (Keystore/Keychain
+  /// недоступны, восстановление бэкапа и т.п.) — тогда берём флаг из
+  /// SharedPreferences и пересоздаём локальную сессию.
+  static Future<void> restoreSession(SecureStorageHelper storage) async {
+    if (!await isActive()) return;
+    active = true;
+    // ID устройства: сначала secure storage, затем prefs
+    var uid = await storage.getUserId();
+    if (uid == null || uid.isEmpty || uid == 'local-user') {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        uid = prefs.getString('autonomous_uid');
+      } catch (_) {}
+      if (uid != null && uid.isNotEmpty) {
+        await storage.setUserId(uid);
+      }
+    }
+    if (uid != null && uid.isNotEmpty) {
+      setLocalUserId(uid);
+    }
+    // Маркерного токена может не быть — пересоздаём, без него BLoC-и
+    // считают сессию серверной и пытаются дёргать API.
+    final token = await storage.getAccessToken();
+    if (token == null || token.isEmpty) {
+      await storage.setAccessToken(localToken);
+    }
+  }
+
   /// Сбросить флаги автономного режима (при выходе).
   static Future<void> deactivate() async {
     active = false;
@@ -67,17 +96,21 @@ class AutonomousService {
   ) async {
     // Уникальный ID устройства: генерируем один раз и храним
     final existing = await storage.getUserId();
-    final uid = (existing == null || existing.isEmpty || existing == 'local-user')
+    final uid =
+        (existing == null || existing.isEmpty || existing == 'local-user')
         ? 'u${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}'
         : existing;
     _localUserId = uid;
 
     await storage.setAccessToken(localToken);
     await storage.setUserId(uid);
+    _localUserId = uid;
     active = true;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool('autonomous_mode', true);
+      // Дублируем uid в prefs — страховка от потери secure storage
+      await prefs.setString('autonomous_uid', uid);
     } catch (_) {}
     await seedDemoData(localDb);
 
@@ -185,7 +218,8 @@ class AutonomousService {
         senderId: 'charo-bot',
         type: 'text',
         content: const Value(
-            'Привет! Это ЧАРО в автономном режиме — я живу прямо в локальной базе, сервер не нужен.'),
+          'Привет! Это ЧАРО в автономном режиме — я живу прямо в локальной базе, сервер не нужен.',
+        ),
         createdAt: t.subtract(const Duration(days: 2)),
       ),
       db.LocalMessagesCompanion.insert(
@@ -202,7 +236,8 @@ class AutonomousService {
         senderId: 'charo-bot',
         type: 'text',
         content: const Value(
-            'Все данные — в SQLite прямо на устройстве. Темы, стикеры, языки и озвучка сообщений работают офлайн.'),
+          'Все данные — в SQLite прямо на устройстве. Темы, стикеры, языки и озвучка сообщений работают офлайн.',
+        ),
         createdAt: t.subtract(const Duration(days: 2, minutes: -3)),
       ),
       db.LocalMessagesCompanion.insert(
@@ -262,7 +297,8 @@ class AutonomousService {
         senderId: 'charo-news',
         type: 'text',
         content: const Value(
-            'ЧАРО 1.2 — P2P-передача файлов напрямую между устройствами, 7 тем в духе Telegram, 15 языков и озвучка сообщений.'),
+          'ЧАРО 1.2 — P2P-передача файлов напрямую между устройствами, 7 тем в духе Telegram, 15 языков и озвучка сообщений.',
+        ),
         createdAt: t.subtract(const Duration(days: 1)),
       ),
     ];
@@ -289,13 +325,17 @@ class AutonomousService {
     if (text.contains('стикер')) {
       return 'Стикеры: нажмите иконку смайлика у поля ввода — 15 встроенных наборов, 217 стикеров.';
     }
-    if (text.contains('озвуч') || text.contains('голос') || text.contains('tts')) {
+    if (text.contains('озвуч') ||
+        text.contains('голос') ||
+        text.contains('tts')) {
       return 'Озвучка: удерживайте сообщение → «Озвучить». Работает через системный TTS устройства.';
     }
     if (text.contains('язык') || text.contains('language')) {
       return 'Языки: Настройки → Язык. Русский регион и основные мировые — 15 языков.';
     }
-    if (text.contains('сервер') || text.contains('интернет') || text.contains('сеть')) {
+    if (text.contains('сервер') ||
+        text.contains('интернет') ||
+        text.contains('сеть')) {
       return 'Сервер не нужен: локальная база SQLite хранит всё на устройстве. P2P-файлы идут напрямую.';
     }
     return _botReplies[incoming.hashCode.abs() % _botReplies.length];
@@ -312,20 +352,24 @@ class AutonomousService {
     String? content,
   }) async {
     final now = DateTime.now();
-    await localDb.insertMessage(db.LocalMessagesCompanion.insert(
-      id: 'm-${now.microsecondsSinceEpoch}-${senderId.hashCode.abs()}',
-      chatId: chatId,
-      senderId: senderId,
-      type: type,
-      content: Value(content),
-      createdAt: now,
-    ));
-    await localDb.insertChat(db.LocalChatsCompanion.insert(
-      id: chatId,
-      lastMessage: Value(content ?? ''),
-      lastMessageAt: Value(now),
-      updatedAt: now,
-      createdAt: now,
-    ));
+    await localDb.insertMessage(
+      db.LocalMessagesCompanion.insert(
+        id: 'm-${now.microsecondsSinceEpoch}-${senderId.hashCode.abs()}',
+        chatId: chatId,
+        senderId: senderId,
+        type: type,
+        content: Value(content),
+        createdAt: now,
+      ),
+    );
+    await localDb.insertChat(
+      db.LocalChatsCompanion.insert(
+        id: chatId,
+        lastMessage: Value(content ?? ''),
+        lastMessageAt: Value(now),
+        updatedAt: now,
+        createdAt: now,
+      ),
+    );
   }
 }

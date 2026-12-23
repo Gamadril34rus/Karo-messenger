@@ -6,16 +6,19 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/domain/charo_repository.dart';
 import '../../../../core/utils/logger.dart';
 import '../../../../shared/widgets/charo_widgets.dart';
+import '../../../../i18n/localizations_delegate.dart';
 
 /// Настройки уведомлений — премиальный grouped layout с серверной синхронизацией
 class SettingsNotificationsScreen extends StatefulWidget {
   const SettingsNotificationsScreen({super.key});
 
   @override
-  State<SettingsNotificationsScreen> createState() => _SettingsNotificationsScreenState();
+  State<SettingsNotificationsScreen> createState() =>
+      _SettingsNotificationsScreenState();
 }
 
-class _SettingsNotificationsScreenState extends State<SettingsNotificationsScreen> {
+class _SettingsNotificationsScreenState
+    extends State<SettingsNotificationsScreen> {
   bool _pushEnabled = true;
   bool _soundEnabled = true;
   bool _vibrationEnabled = true;
@@ -39,11 +42,26 @@ class _SettingsNotificationsScreenState extends State<SettingsNotificationsScree
       final result = await repository.getSettings();
       final push = result.notifications;
       setState(() {
-        _pushEnabled = push['pushEnabled'] as bool? ?? push['push_enabled'] as bool? ?? true;
-        _soundEnabled = push['soundEnabled'] as bool? ?? push['sound_enabled'] as bool? ?? true;
-        _vibrationEnabled = push['vibrationEnabled'] as bool? ?? push['vibration_enabled'] as bool? ?? true;
-        _previewEnabled = push['previewEnabled'] as bool? ?? push['preview_enabled'] as bool? ?? true;
-        _groupMentions = push['groupMentions'] as bool? ?? push['group_mentions'] as bool? ?? true;
+        _pushEnabled =
+            push['pushEnabled'] as bool? ??
+            push['push_enabled'] as bool? ??
+            true;
+        _soundEnabled =
+            push['soundEnabled'] as bool? ??
+            push['sound_enabled'] as bool? ??
+            true;
+        _vibrationEnabled =
+            push['vibrationEnabled'] as bool? ??
+            push['vibration_enabled'] as bool? ??
+            true;
+        _previewEnabled =
+            push['previewEnabled'] as bool? ??
+            push['preview_enabled'] as bool? ??
+            true;
+        _groupMentions =
+            push['groupMentions'] as bool? ??
+            push['group_mentions'] as bool? ??
+            true;
         _isLoading = false;
       });
     } catch (e) {
@@ -79,13 +97,17 @@ class _SettingsNotificationsScreenState extends State<SettingsNotificationsScree
   Widget build(BuildContext context) {
     if (_isLoading) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Уведомления')),
+        appBar: AppBar(
+          title: Text(CharoLocalizations.of(context)['notifications']),
+        ),
         body: const Center(child: CircularProgressIndicator()),
       );
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Уведомления')),
+      appBar: AppBar(
+        title: Text(CharoLocalizations.of(context)['notifications']),
+      ),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 32),
         children: [
@@ -196,20 +218,34 @@ class _SettingsNotificationsScreenState extends State<SettingsNotificationsScree
     final ringtones = ['По умолчанию', 'Мелодия 1', 'Мелодия 2', 'Без звука'];
     showModalBottomSheet(
       context: context,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
       builder: (ctx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('Мелодия звонка', style: context.typography.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
+              Text(
+                'Мелодия звонка',
+                style: context.typography.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
               const SizedBox(height: 12),
-              ...ringtones.map((r) => CharoTile(
-                title: r,
-                trailing: _ringtone == r ? Icon(Icons.check_circle, color: context.colors.primary) : null,
-                onTap: () { _onChanged(() => _ringtone = r); Navigator.pop(ctx); },
-              )),
+              ...ringtones.map(
+                (r) => CharoTile(
+                  title: r,
+                  trailing: _ringtone == r
+                      ? Icon(Icons.check_circle, color: context.colors.primary)
+                      : null,
+                  onTap: () {
+                    _onChanged(() => _ringtone = r);
+                    Navigator.pop(ctx);
+                  },
+                ),
+              ),
             ],
           ),
         ),
@@ -218,11 +254,18 @@ class _SettingsNotificationsScreenState extends State<SettingsNotificationsScree
   }
 
   void _pickTime(bool isStart) async {
-    final picked = await showTimePicker(context: context, initialTime: TimeOfDay.now());
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.now(),
+    );
     if (picked != null) {
       _onChanged(() {
-        final str = '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
-        if (isStart) _quietHoursStart = str; else _quietHoursEnd = str;
+        final str =
+            '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+        if (isStart)
+          _quietHoursStart = str;
+        else
+          _quietHoursEnd = str;
       });
     }
   }

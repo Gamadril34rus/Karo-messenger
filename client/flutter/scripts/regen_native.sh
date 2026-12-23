@@ -136,25 +136,183 @@ c = re.sub(
 app_gradle.write_text(c, **UTF8)
 print('patched android/app/build.gradle.kts')
 
-# ── 2. Android: сеть + multicast (прямой режим) ────────────────────────────
+# ── 2. Android: права + multicast + альтернативные иконки ─────────────────
 manifest = flutter_dir / 'android' / 'app' / 'src' / 'main' / 'AndroidManifest.xml'
 m = manifest.read_text(**UTF8)
 perms = []
-if 'android.permission.INTERNET' not in m:
-    perms.append('<uses-permission android:name="android.permission.INTERNET" />')
-if 'android.permission.ACCESS_WIFI_STATE' not in m:
-    perms.append('<uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />')
-if 'android.permission.CHANGE_WIFI_MULTICAST_STATE' not in m:
-    # Прямой режим: приём UDP-broadcast для поиска устройств рядом
-    perms.append('<uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />')
+for perm in [
+    'android.permission.INTERNET',
+    'android.permission.ACCESS_NETWORK_STATE',
+    'android.permission.ACCESS_WIFI_STATE',
+    'android.permission.CHANGE_WIFI_MULTICAST_STATE',
+    'android.permission.POST_NOTIFICATIONS',
+    'android.permission.READ_CONTACTS',
+    'android.permission.RECORD_AUDIO',
+    'android.permission.CAMERA',
+    'android.permission.VIBRATE',
+    'android.permission.ACCESS_FINE_LOCATION',
+    'android.permission.ACCESS_COARSE_LOCATION',
+    'android.permission.READ_MEDIA_IMAGES',
+    'android.permission.READ_MEDIA_VIDEO',
+]:
+    if f'android:name="{perm}"' not in m:
+        perms.append(f'<uses-permission android:name="{perm}" />')
 if perms:
     m = m.replace(
         '<application',
         '\n'.join(perms) + '\n    <application',
         1,
     )
-    manifest.write_text(m, **UTF8)
-    print('patched AndroidManifest.xml (INTERNET/WiFi/multicast)')
+    print(f'patched AndroidManifest.xml (+{len(perms)} permissions)')
+
+# Альтернативные иконки: activity-alias с MAIN/LAUNCHER, выключены по умолчанию
+if '.IconDynamic' not in m:
+    aliases = (
+        '        <activity-alias\n'
+        '            android:name=".IconDynamic"\n'
+        '            android:enabled="false"\n'
+        '            android:exported="true"\n'
+        '            android:icon="@mipmap/ic_launcher_dynamic"\n'
+        '            android:label="ЧАРО"\n'
+        '            android:targetActivity=".MainActivity">\n'
+        '            <intent-filter>\n'
+        '                <action android:name="android.intent.action.MAIN" />\n'
+        '                <category android:name="android.intent.category.LAUNCHER" />\n'
+        '            </intent-filter>\n'
+        '        </activity-alias>\n'
+        '        <activity-alias\n'
+        '            android:name=".IconPremium"\n'
+        '            android:enabled="false"\n'
+        '            android:exported="true"\n'
+        '            android:icon="@mipmap/ic_launcher_premium"\n'
+        '            android:label="ЧАРО"\n'
+        '            android:targetActivity=".MainActivity">\n'
+        '            <intent-filter>\n'
+        '                <action android:name="android.intent.action.MAIN" />\n'
+        '                <category android:name="android.intent.category.LAUNCHER" />\n'
+        '            </intent-filter>\n'
+        '        </activity-alias>\n'
+        '    '
+    )
+    m = m.replace('</application>', aliases + '</application>', 1)
+    print('patched AndroidManifest.xml (activity-alias IconDynamic/IconPremium)')
+manifest.write_text(m, **UTF8)
+
+# ── 2b. Android: иконки лончера ЧАРО (все плотности + adaptive) ──────────
+import shutil as _shutil
+res = flutter_dir / 'android' / 'app' / 'src' / 'main' / 'res'
+launcher_src = flutter_dir / 'assets' / 'launcher'
+copied = 0
+for density in ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']:
+    src_dir = launcher_src / f'mipmap-{density}'
+    dst_dir = res / f'mipmap-{density}'
+    dst_dir.mkdir(parents=True, exist_ok=True)
+    for png in src_dir.glob('*.png'):
+        _shutil.copyfile(png, dst_dir / png.name)
+        copied += 1
+# Adaptive-иконки (Android 8+): фон-градиент + foreground
+anydpi = res / 'mipmap-anydpi-v26'
+anydpi.mkdir(parents=True, exist_ok=True)
+adaptive_pairs = [
+    ('ic_launcher', 'ic_launcher_background_default', 'ic_launcher_foreground'),
+    ('ic_launcher_dynamic', 'ic_launcher_background_dynamic', 'ic_launcher_dynamic_foreground'),
+    ('ic_launcher_premium', 'ic_launcher_background_premium', 'ic_launcher_premium_foreground'),
+]
+for icon_name, bg_name, fg_name in adaptive_pairs:
+    (anydpi / f'{icon_name}.xml').write_text(
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+        f'    <background android:drawable="@drawable/{bg_name}" />\n'
+        f'    <foreground android:drawable="@mipmap/{fg_name}" />\n'
+        '</adaptive-icon>\n', **UTF8)
+drawable_dir = res / 'drawable'
+drawable_dir.mkdir(parents=True, exist_ok=True)
+gradients = {
+    'ic_launcher_background_default': ('#2E5FE8', '#0B1220'),
+    'ic_launcher_background_dynamic': ('#FF8A42', '#E52E71'),
+    'ic_launcher_background_premium': ('#7B2CBF', '#F6AD55'),
+}
+for bg_name, (top, bottom) in gradients.items():
+    (drawable_dir / f'{bg_name}.xml').write_text(
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<shape xmlns:android="http://schemas.android.com/apk/res/android"\n'
+        '    android:shape="rectangle">\n'
+        f'    <gradient android:angle="270" android:startColor="{top}" android:endColor="{bottom}" />\n'
+        '</shape>\n', **UTF8)
+print(f'patched launcher icons ({copied} PNG + adaptive XML)')
+
+# ── 2c. Android: MainActivity.kt с каналом смены иконки ──────────────────
+kt_dir = flutter_dir / 'android' / 'app' / 'src' / 'main' / 'kotlin' / 'com' / 'charo' / 'charo_messenger'
+if kt_dir.exists():
+    main_activity = kt_dir / 'MainActivity.kt'
+    main_activity.write_text('''// © 2024-2026 Бутаев Алексей Юрьевич. All rights reserved. PROPRIETARY AND CONFIDENTIAL.
+package com.charo.charo_messenger
+
+import android.content.ComponentName
+import android.content.pm.PackageManager
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+
+class MainActivity : FlutterActivity() {
+    private val channelName = "charo/app_icon"
+
+    private val components = mapOf(
+        "default" to "com.charo.charo_messenger.MainActivity",
+        "dynamic" to "com.charo.charo_messenger.IconDynamic",
+        "premium" to "com.charo.charo_messenger.IconPremium",
+    )
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "setIcon" -> {
+                        val icon = call.argument<String>("icon") ?: "default"
+                        try {
+                            setAppIcon(icon)
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("ICON_ERROR", e.message, null)
+                        }
+                    }
+                    "getIcon" -> result.success(currentIcon())
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun currentIcon(): String {
+        val pm = packageManager
+        for ((key, cls) in components) {
+            val cn = ComponentName(packageName, cls)
+            val state = pm.getComponentEnabledSetting(cn)
+            if (state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
+                state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && key == "default"
+            ) {
+                return key
+            }
+        }
+        return "default"
+    }
+
+    private fun setAppIcon(icon: String) {
+        val pm = packageManager
+        val selected = components[icon] ?: components["default"]
+        for ((_, cls) in components) {
+            val cn = ComponentName(packageName, cls)
+            val newState = if (cls == selected) {
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            } else {
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            }
+            pm.setComponentEnabledSetting(cn, newState, PackageManager.DONT_KILL_APP)
+        }
+    }
+}
+''', **UTF8)
+    print('patched MainActivity.kt (app icon channel)')
 
 # ── 3. iOS: usage descriptions + отключение подписи для CI ────────────────
 plist = flutter_dir / 'ios' / 'Runner' / 'Info.plist'
@@ -166,6 +324,8 @@ if plist.exists():
         'NSPhotoLibraryAddUsageDescription': 'ЧАРО сохраняет изображения в вашу фототеку.',
         'NSMicrophoneUsageDescription': 'ЧАРО использует микрофон для голосовых сообщений и звонков.',
         'NSLocationWhenInUseUsageDescription': 'ЧАРО использует геолокацию для функции «Рядом».',
+        # Контакты: поиск знакомых по номеру телефона (данные остаются на устройстве)
+        'NSContactsUsageDescription': 'ЧАРО находит ваших знакомых по номеру телефона. Контакты не покидают устройство.',
         # Прямой режим: обмен сообщениями с устройствами в локальной сети
         'NSLocalNetworkUsageDescription': 'ЧАРО находит устройства поблизости и обменивается сообщениями напрямую, без сервера.',
     }

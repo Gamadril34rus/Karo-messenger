@@ -10,6 +10,7 @@ import '../../../../core/network/network_configurator.dart';
 import '../../../../core/network/proxy_config.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../shared/widgets/charo_widgets.dart';
+import '../../../../i18n/localizations_delegate.dart';
 import 'settings_emergency_screen.dart';
 
 /// Настройки сети — прокси SOCKS5/HTTP, DNS-over-HTTPS, режим ЧС.
@@ -188,15 +189,17 @@ class _SettingsNetworkScreenState extends State<SettingsNetworkScreen> {
   }
 
   Future<void> _setDohEnabled(bool value) async {
-    await ProxySettings.instance
-        .setDoh(ProxySettings.instance.doh.copyWith(enabled: value));
+    await ProxySettings.instance.setDoh(
+      ProxySettings.instance.doh.copyWith(enabled: value),
+    );
     sl<ApiClient>().reconfigureNetwork();
     if (mounted) setState(() => _dohEnabled = value);
   }
 
   Future<void> _setDohProvider(String provider) async {
-    await ProxySettings.instance
-        .setDoh(ProxySettings.instance.doh.copyWith(provider: provider));
+    await ProxySettings.instance.setDoh(
+      ProxySettings.instance.doh.copyWith(provider: provider),
+    );
     sl<ApiClient>().reconfigureNetwork();
     if (mounted) setState(() => _dohProvider = provider);
   }
@@ -210,7 +213,9 @@ class _SettingsNetworkScreenState extends State<SettingsNetworkScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Сеть и прокси')),
+      appBar: AppBar(
+        title: Text(CharoLocalizations.of(context)['network_proxy']),
+      ),
       body: !_initialized
           ? const Center(child: CircularProgressIndicator())
           : ListView(
@@ -237,7 +242,10 @@ class _SettingsNetworkScreenState extends State<SettingsNetworkScreen> {
 
                 if (_proxyEnabled) ...[
                   CharoCard(
-                    margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                    margin: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 6,
+                    ),
                     padding: const EdgeInsets.all(16),
                     child: Column(
                       children: [
@@ -246,90 +254,119 @@ class _SettingsNetworkScreenState extends State<SettingsNetworkScreen> {
                           padding: const EdgeInsets.only(bottom: 12),
                           child: SegmentedButton(
                             segments: const [
-                              ButtonSegment(value: 'socks5', label: Text('SOCKS5')),
+                              ButtonSegment(
+                                value: 'socks5',
+                                label: Text('SOCKS5'),
+                              ),
                               ButtonSegment(value: 'http', label: Text('HTTP')),
                             ],
                             selected: {_proxyType},
-                            onSelectionChanged: (v) => setState(() => _proxyType = v.first),
+                            onSelectionChanged: (v) =>
+                                setState(() => _proxyType = v.first),
                           ),
                         ),
-                        Row(children: [
-                          Expanded(
-                            flex: 3,
-                            child: TextField(
-                              controller: _proxyHostController,
-                              decoration: const InputDecoration(labelText: 'Адрес сервера'),
+                        Row(
+                          children: [
+                            Expanded(
+                              flex: 3,
+                              child: TextField(
+                                controller: _proxyHostController,
+                                decoration: const InputDecoration(
+                                  labelText: 'Адрес сервера',
+                                ),
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            flex: 1,
-                            child: TextField(
-                              controller: _proxyPortController,
-                              decoration: const InputDecoration(labelText: 'Порт'),
-                              keyboardType: TextInputType.number,
+                            const SizedBox(width: 8),
+                            Expanded(
+                              flex: 1,
+                              child: TextField(
+                                controller: _proxyPortController,
+                                decoration: const InputDecoration(
+                                  labelText: 'Порт',
+                                ),
+                                keyboardType: TextInputType.number,
+                              ),
                             ),
-                          ),
-                        ]),
+                          ],
+                        ),
                         const SizedBox(height: 12),
-                        Row(children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _proxyUserController,
-                              decoration: const InputDecoration(labelText: 'Логин (опционально)'),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _proxyUserController,
+                                decoration: const InputDecoration(
+                                  labelText: 'Логин (опционально)',
+                                ),
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextField(
-                              controller: _proxyPassController,
-                              decoration: const InputDecoration(labelText: 'Пароль'),
-                              obscureText: true,
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: TextField(
+                                controller: _proxyPassController,
+                                decoration: const InputDecoration(
+                                  labelText: 'Пароль',
+                                ),
+                                obscureText: true,
+                              ),
                             ),
-                          ),
-                        ]),
+                          ],
+                        ),
                         const SizedBox(height: 16),
-                        Row(children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: _testing ? null : _testProxy,
-                              style: OutlinedButton.styleFrom(
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                                minimumSize: const Size.fromHeight(48),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: _testing ? null : _testProxy,
+                                style: OutlinedButton.styleFrom(
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  minimumSize: const Size.fromHeight(48),
+                                ),
+                                child: _testing
+                                    ? const SizedBox(
+                                        width: 20,
+                                        height: 20,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Text('Проверить'),
                               ),
-                              child: _testing
-                                  ? const SizedBox(
-                                      width: 20,
-                                      height: 20,
-                                      child: CircularProgressIndicator(strokeWidth: 2),
-                                    )
-                                  : const Text('Проверить'),
                             ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: FilledButton(
-                              onPressed: _applySettings,
-                              style: FilledButton.styleFrom(
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                                minimumSize: const Size.fromHeight(48),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: FilledButton(
+                                onPressed: _applySettings,
+                                style: FilledButton.styleFrom(
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  minimumSize: const Size.fromHeight(48),
+                                ),
+                                child: const Text('Сохранить'),
                               ),
-                              child: const Text('Сохранить'),
                             ),
-                          ),
-                        ]),
+                          ],
+                        ),
                       ],
                     ),
                   ),
 
                   if (_testResult != null)
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 4,
+                      ),
                       child: Row(
                         children: [
                           Icon(
                             _testResult!.ok ? Icons.check_circle : Icons.cancel,
-                            color: _testResult!.ok ? context.success : context.colors.error,
+                            color: _testResult!.ok
+                                ? context.success
+                                : context.colors.error,
                             size: 20,
                           ),
                           const SizedBox(width: 8),
@@ -339,7 +376,9 @@ class _SettingsNetworkScreenState extends State<SettingsNetworkScreen> {
                                   ? 'Подключение работает · ${_testResult!.latencyMs} мс'
                                   : _testResult!.details,
                               style: context.typography.bodyMedium?.copyWith(
-                                color: _testResult!.ok ? context.success : context.colors.error,
+                                color: _testResult!.ok
+                                    ? context.success
+                                    : context.colors.error,
                               ),
                             ),
                           ),
@@ -366,8 +405,8 @@ class _SettingsNetworkScreenState extends State<SettingsNetworkScreen> {
                         iconColor: _dohProvider == 'cloudflare'
                             ? const Color(0xFF2563EB)
                             : _dohProvider == 'google'
-                                ? const Color(0xFF10B981)
-                                : const Color(0xFFEF4444),
+                            ? const Color(0xFF10B981)
+                            : const Color(0xFFEF4444),
                         title: _dohProviderLabel(_dohProvider),
                         subtitle: 'Провайдер DoH',
                         onTap: _pickDohProvider,
@@ -428,29 +467,51 @@ class _SettingsNetworkScreenState extends State<SettingsNetworkScreen> {
   void _pickDohProvider() {
     showModalBottomSheet(
       context: context,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
       builder: (ctx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('Провайдер DoH', style: context.typography.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
+              Text(
+                'Провайдер DoH',
+                style: context.typography.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
               const SizedBox(height: 12),
               CharoTile(
                 title: 'Cloudflare (1.1.1.1)',
-                trailing: _dohProvider == 'cloudflare' ? Icon(Icons.check_circle, color: context.colors.primary) : null,
-                onTap: () { Navigator.pop(ctx); _setDohProvider('cloudflare'); },
+                trailing: _dohProvider == 'cloudflare'
+                    ? Icon(Icons.check_circle, color: context.colors.primary)
+                    : null,
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _setDohProvider('cloudflare');
+                },
               ),
               CharoTile(
                 title: 'Google (8.8.8.8)',
-                trailing: _dohProvider == 'google' ? Icon(Icons.check_circle, color: context.colors.primary) : null,
-                onTap: () { Navigator.pop(ctx); _setDohProvider('google'); },
+                trailing: _dohProvider == 'google'
+                    ? Icon(Icons.check_circle, color: context.colors.primary)
+                    : null,
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _setDohProvider('google');
+                },
               ),
               CharoTile(
                 title: 'Quad9 (9.9.9.9)',
-                trailing: _dohProvider == 'quad9' ? Icon(Icons.check_circle, color: context.colors.primary) : null,
-                onTap: () { Navigator.pop(ctx); _setDohProvider('quad9'); },
+                trailing: _dohProvider == 'quad9'
+                    ? Icon(Icons.check_circle, color: context.colors.primary)
+                    : null,
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _setDohProvider('quad9');
+                },
               ),
             ],
           ),

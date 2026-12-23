@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../shared/widgets/charo_widgets.dart';
+import '../../../../i18n/localizations_delegate.dart';
 
 /// Экран «О ЧАРО» — премиальный вид с gradient header, grouped sections
 class SettingsAboutScreen extends StatelessWidget {
@@ -14,7 +15,9 @@ class SettingsAboutScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('О ЧАРО')),
+      appBar: AppBar(
+        title: Text(CharoLocalizations.of(context)['about_charo']),
+      ),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 32),
         children: [
@@ -32,16 +35,23 @@ class SettingsAboutScreen extends StatelessWidget {
                     color: context.colors.primary,
                     borderRadius: BorderRadius.circular(24),
                     boxShadow: [
-                      BoxShadow(color: context.colors.primary.withOpacity(0.3), blurRadius: 12, offset: const Offset(0, 4)),
+                      BoxShadow(
+                        color: context.colors.primary.withOpacity(0.3),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
                     ],
                   ),
                   child: const Icon(Icons.bolt, color: Colors.white, size: 48),
                 ),
                 const SizedBox(height: 12),
-                Text('ЧАРО', style: context.typography.headlineLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.5,
-                )),
+                Text(
+                  'ЧАРО',
+                  style: context.typography.headlineLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.5,
+                  ),
+                ),
                 const SizedBox(height: 4),
                 Text(
                   'Версия ${AppConstants.appVersion} (${AppConstants.appBuildNumber})',
@@ -71,8 +81,13 @@ class SettingsAboutScreen extends StatelessWidget {
                 iconColor: const Color(0xFF10B981),
                 title: 'Исходный код',
                 subtitle: 'github.com/charo-messenger/charo',
-                trailing: Icon(Icons.open_in_new, size: 18, color: context.colors.onSurface.withOpacity(0.4)),
-                onTap: () => _launchUrl('https://github.com/charo-messenger/charo'),
+                trailing: Icon(
+                  Icons.open_in_new,
+                  size: 18,
+                  color: context.colors.onSurface.withOpacity(0.4),
+                ),
+                onTap: () =>
+                    _launchUrl('https://github.com/charo-messenger/charo'),
               ),
               CharoTile(
                 icon: Icons.security_outlined,
@@ -97,7 +112,9 @@ class SettingsAboutScreen extends StatelessWidget {
                 icon: Icons.bug_report_outlined,
                 iconColor: Colors.red,
                 title: 'Сообщить об ошибке',
-                onTap: () => _launchUrl('https://github.com/charo-messenger/charo/issues/new'),
+                onTap: () => _launchUrl(
+                  'https://github.com/charo-messenger/charo/issues/new',
+                ),
               ),
               CharoTile(
                 icon: Icons.rate_review,
@@ -117,7 +134,11 @@ class SettingsAboutScreen extends StatelessWidget {
                 iconColor: const Color(0xFF2563EB),
                 title: 'Telegram-канал',
                 subtitle: '@charo_messenger',
-                trailing: Icon(Icons.open_in_new, size: 18, color: context.colors.onSurface.withOpacity(0.4)),
+                trailing: Icon(
+                  Icons.open_in_new,
+                  size: 18,
+                  color: context.colors.onSurface.withOpacity(0.4),
+                ),
                 onTap: () => _launchUrl('https://t.me/charo_messenger'),
               ),
               CharoTile(
@@ -125,7 +146,11 @@ class SettingsAboutScreen extends StatelessWidget {
                 iconColor: const Color(0xFF10B981),
                 title: 'Веб-сайт',
                 subtitle: 'charo.chat',
-                trailing: Icon(Icons.open_in_new, size: 18, color: context.colors.onSurface.withOpacity(0.4)),
+                trailing: Icon(
+                  Icons.open_in_new,
+                  size: 18,
+                  color: context.colors.onSurface.withOpacity(0.4),
+                ),
                 onTap: () => _launchUrl('https://charo.chat'),
               ),
             ],
@@ -162,16 +187,23 @@ class SettingsAboutScreen extends StatelessWidget {
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text('AGPL-3.0'),
-        content: const SingleChildScrollView(child: Text(
-          'ЧАРО распространяется под лицензией GNU Affero General Public License v3.0.\n\n'
-          'Это означает, что:\n'
-          '• Вы можете свободно использовать, изучать и модифицировать приложение\n'
-          '• Любые модификации должны распространяться под той же лицензией\n'
-          '• Если вы запускаете модифицированную версию как сетевой сервис, '
-          'вы обязаны предоставить исходный код пользователям\n\n'
-          'Это гарантирует, что ЧАРО останется открытой навсегда.',
-        )),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Понятно'))],
+        content: const SingleChildScrollView(
+          child: Text(
+            'ЧАРО распространяется под лицензией GNU Affero General Public License v3.0.\n\n'
+            'Это означает, что:\n'
+            '• Вы можете свободно использовать, изучать и модифицировать приложение\n'
+            '• Любые модификации должны распространяться под той же лицензией\n'
+            '• Если вы запускаете модифицированную версию как сетевой сервис, '
+            'вы обязаны предоставить исходный код пользователям\n\n'
+            'Это гарантирует, что ЧАРО останется открытой навсегда.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Понятно'),
+          ),
+        ],
       ),
     );
   }

@@ -8,8 +8,8 @@ class AppConstants {
 
   // ─── Приложение ───────────────────────────────────────────────
   static const String appName = 'ЧАРО';
-  static const String appVersion = '1.5.0';
-  static const int appBuildNumber = 1;
+  static const String appVersion = '1.6.0';
+  static const int appBuildNumber = 3;
 
   // ─── API ──────────────────────────────────────────────────────
   static const String apiBaseUrl = 'https://api.charo.chat';
@@ -48,17 +48,17 @@ class AppConstants {
 
   // ─── Таймеры исчезающих сообщений (секунды) ───────────────────
   static const List<int> disappearingTimers = [
-    5,       // 5 секунд
-    30,      // 30 секунд
-    60,      // 1 минута
-    300,     // 5 минут
-    600,     // 10 минут
-    1800,    // 30 минут
-    3600,    // 1 час
-    21600,   // 6 часов
-    43200,   // 12 часов
-    86400,   // 1 день
-    604800,  // 7 дней
+    5, // 5 секунд
+    30, // 30 секунд
+    60, // 1 минута
+    300, // 5 минут
+    600, // 10 минут
+    1800, // 30 минут
+    3600, // 1 час
+    21600, // 6 часов
+    43200, // 12 часов
+    86400, // 1 день
+    604800, // 7 дней
   ];
 
   // ─── Качество медиа ───────────────────────────────────────────
@@ -126,13 +126,23 @@ class AppConstants {
   /// зафиксированная пара «режим + акцент». 7 тем вместо
   /// произвольной комбинации режима и акцента.
   static const List<Map<String, String>> themePresets = [
-    {'key': 'charo',       'label': 'ЧАРО',        'mode': 'light',  'accent': 'blue'},
-    {'key': 'charo_dark',  'label': 'ЧАРО Тёмная', 'mode': 'dark',   'accent': 'blue'},
-    {'key': 'amoled',      'label': 'AMOLED',     'mode': 'amoled', 'accent': 'blue'},
-    {'key': 'tesla',       'label': 'Tesla',       'mode': 'dark',   'accent': 'tesla'},
-    {'key': 'graphite',    'label': 'Графит',     'mode': 'light',  'accent': 'graphite'},
-    {'key': 'emerald',     'label': 'Изумруд',     'mode': 'light',  'accent': 'green'},
-    {'key': 'lagoon',      'label': 'Лагуна',     'mode': 'dark',   'accent': 'cyan'},
+    {'key': 'charo', 'label': 'ЧАРО', 'mode': 'light', 'accent': 'blue'},
+    {
+      'key': 'charo_dark',
+      'label': 'ЧАРО Тёмная',
+      'mode': 'dark',
+      'accent': 'blue',
+    },
+    {'key': 'amoled', 'label': 'AMOLED', 'mode': 'amoled', 'accent': 'blue'},
+    {'key': 'tesla', 'label': 'Tesla', 'mode': 'dark', 'accent': 'tesla'},
+    {
+      'key': 'graphite',
+      'label': 'Графит',
+      'mode': 'light',
+      'accent': 'graphite',
+    },
+    {'key': 'emerald', 'label': 'Изумруд', 'mode': 'light', 'accent': 'green'},
+    {'key': 'lagoon', 'label': 'Лагуна', 'mode': 'dark', 'accent': 'cyan'},
   ];
 
   // ─── Размер текста ──────────────────────────────────────────

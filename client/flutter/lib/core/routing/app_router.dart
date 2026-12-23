@@ -1,19 +1,25 @@
 // © 2024-2026 Бутаев Алексей Юрьевич. All rights reserved. PROPRIETARY AND CONFIDENTIAL.
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/constants/app_constants.dart';
+import '../../core/haptic/haptic_service.dart';
+import '../../core/services/app_icon_service.dart';
+import '../../i18n/localizations_delegate.dart';
 import '../../features/auth/presentation/screens/splash_screen.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/register_screen.dart';
 import '../../features/auth/presentation/screens/otp_verification_screen.dart';
 import '../../features/auth/presentation/screens/account_recovery_screen.dart';
 import '../../features/auth/presentation/screens/two_fa_verification_screen.dart';
-import '../../features/chat/presentation/bloc/chat_detail/chat_bloc.dart' show ChatDetailBloc;
-import '../../features/chat/presentation/bloc/chat_list/chat_bloc.dart' show ChatListBloc;
+import '../../features/chat/presentation/bloc/chat_detail/chat_bloc.dart'
+    show ChatDetailBloc;
+import '../../features/chat/presentation/bloc/chat_list/chat_bloc.dart'
+    show ChatListBloc;
 import '../../features/chat/presentation/screens/chat_list_screen.dart';
 import '../../features/chat/presentation/screens/chat_detail_screen.dart';
 import '../../features/chat/presentation/screens/nearby_peers_screen.dart';
@@ -24,9 +30,11 @@ import '../../features/calls/presentation/screens/active_call_screen.dart';
 import '../../features/calls/presentation/screens/incoming_call_screen.dart';
 import '../../features/chat/presentation/screens/create_chat_screen.dart';
 import '../../features/chat/presentation/screens/forward_message_screen.dart';
-import '../../features/contacts/presentation/bloc/contacts_bloc.dart' show ContactsBloc;
+import '../../features/contacts/presentation/bloc/contacts_bloc.dart'
+    show ContactsBloc;
 import '../../features/profile/presentation/screens/profile_edit_screen.dart';
-import '../../features/stories/presentation/bloc/stories_bloc.dart' show StoriesBloc;
+import '../../features/stories/presentation/bloc/stories_bloc.dart'
+    show StoriesBloc;
 import '../../features/stories/presentation/screens/stories_screen.dart';
 import '../../features/profile/presentation/screens/profile_screen.dart';
 import '../../features/settings/presentation/screens/settings_main_screen.dart';
@@ -70,10 +78,19 @@ class AppRouter {
     redirect: (context, state) => null,
     routes: [
       // ── Auth ────────────────────────────────────────────────
-      GoRoute(path: '/splash', builder: (context, state) => const SplashScreen()),
+      GoRoute(
+        path: '/splash',
+        builder: (context, state) => const SplashScreen(),
+      ),
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
-      GoRoute(path: '/register', builder: (context, state) => const RegisterScreen()),
-      GoRoute(path: '/verify', builder: (context, state) => const OtpVerificationScreen()),
+      GoRoute(
+        path: '/register',
+        builder: (context, state) => const RegisterScreen(),
+      ),
+      GoRoute(
+        path: '/verify',
+        builder: (context, state) => const OtpVerificationScreen(),
+      ),
       GoRoute(
         path: '/2fa',
         builder: (context, state) {
@@ -133,7 +150,11 @@ class AppRouter {
               ),
             ),
           ),
-          GoRoute(path: '/settings', pageBuilder: (context, state) => const NoTransitionPage(child: SettingsMainScreen())),
+          GoRoute(
+            path: '/settings',
+            pageBuilder: (context, state) =>
+                const NoTransitionPage(child: SettingsMainScreen()),
+          ),
         ],
       ),
 
@@ -162,27 +183,84 @@ class AppRouter {
       ),
 
       // ── Profile ─────────────────────────────────────────────
-      GoRoute(path: '/profile', parentNavigatorKey: _rootNavigatorKey, builder: (context, state) => const ProfileScreen()),
+      GoRoute(
+        path: '/profile',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const ProfileScreen(),
+      ),
       GoRoute(
         path: '/profile/:id',
         parentNavigatorKey: _rootNavigatorKey,
-        builder: (context, state) => ProfileScreen(userId: state.pathParameters['id']),
+        builder: (context, state) =>
+            ProfileScreen(userId: state.pathParameters['id']),
       ),
 
       // ── Settings sub-screens ────────────────────────────────
-      GoRoute(path: '/settings/privacy', parentNavigatorKey: _rootNavigatorKey, builder: (context, state) => const SettingsPrivacyScreen()),
-      GoRoute(path: '/settings/notifications', parentNavigatorKey: _rootNavigatorKey, builder: (context, state) => const SettingsNotificationsScreen()),
-      GoRoute(path: '/settings/appearance', parentNavigatorKey: _rootNavigatorKey, builder: (context, state) => const SettingsAppearanceScreen()),
-      GoRoute(path: '/settings/network', parentNavigatorKey: _rootNavigatorKey, builder: (context, state) => const SettingsNetworkScreen()),
-      GoRoute(path: '/settings/storage', parentNavigatorKey: _rootNavigatorKey, builder: (context, state) => const SettingsStorageScreen()),
-      GoRoute(path: '/settings/language', parentNavigatorKey: _rootNavigatorKey, builder: (context, state) => const SettingsLanguageScreen()),
-      GoRoute(path: '/settings/energy', parentNavigatorKey: _rootNavigatorKey, builder: (context, state) => const SettingsEnergyScreen()),
-      GoRoute(path: '/settings/media-quality', parentNavigatorKey: _rootNavigatorKey, builder: (context, state) => const SettingsMediaQualityScreen()),
-      GoRoute(path: '/settings/about', parentNavigatorKey: _rootNavigatorKey, builder: (context, state) => const SettingsAboutScreen()),
-      GoRoute(path: '/settings/data-export', parentNavigatorKey: _rootNavigatorKey, builder: (context, state) => const DataExportScreen()),
-      GoRoute(path: '/settings/privacy-policy', parentNavigatorKey: _rootNavigatorKey, builder: (context, state) => const PrivacyPolicyScreen()),
-      GoRoute(path: '/settings/terms', parentNavigatorKey: _rootNavigatorKey, builder: (context, state) => const TermsOfServiceScreen()),
-      GoRoute(path: '/sticker-import', parentNavigatorKey: _rootNavigatorKey, builder: (context, state) => const StickerImportScreen()),
+      GoRoute(
+        path: '/settings/privacy',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const SettingsPrivacyScreen(),
+      ),
+      GoRoute(
+        path: '/settings/notifications',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const SettingsNotificationsScreen(),
+      ),
+      GoRoute(
+        path: '/settings/appearance',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const SettingsAppearanceScreen(),
+      ),
+      GoRoute(
+        path: '/settings/network',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const SettingsNetworkScreen(),
+      ),
+      GoRoute(
+        path: '/settings/storage',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const SettingsStorageScreen(),
+      ),
+      GoRoute(
+        path: '/settings/language',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const SettingsLanguageScreen(),
+      ),
+      GoRoute(
+        path: '/settings/energy',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const SettingsEnergyScreen(),
+      ),
+      GoRoute(
+        path: '/settings/media-quality',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const SettingsMediaQualityScreen(),
+      ),
+      GoRoute(
+        path: '/settings/about',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const SettingsAboutScreen(),
+      ),
+      GoRoute(
+        path: '/settings/data-export',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const DataExportScreen(),
+      ),
+      GoRoute(
+        path: '/settings/privacy-policy',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const PrivacyPolicyScreen(),
+      ),
+      GoRoute(
+        path: '/settings/terms',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const TermsOfServiceScreen(),
+      ),
+      GoRoute(
+        path: '/sticker-import',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const StickerImportScreen(),
+      ),
 
       // ── Group Management ────────────────────────────────────────
       GoRoute(
@@ -230,9 +308,7 @@ class AppRouter {
         path: '/chat-wallpaper/:id',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (context, state) {
-          return ChatWallpaperScreen(
-            chatId: state.pathParameters['id']!,
-          );
+          return ChatWallpaperScreen(chatId: state.pathParameters['id']!);
         },
       ),
 
@@ -307,8 +383,16 @@ class AppRouter {
         parentNavigatorKey: _rootNavigatorKey,
         builder: (context, state) => const ProfileEditScreen(),
       ),
-      GoRoute(path: '/ai', parentNavigatorKey: _rootNavigatorKey, builder: (context, state) => const AiAssistantScreen()),
-      GoRoute(path: '/nearby', parentNavigatorKey: _rootNavigatorKey, builder: (context, state) => const NearbyScreen()),
+      GoRoute(
+        path: '/ai',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const AiAssistantScreen(),
+      ),
+      GoRoute(
+        path: '/nearby',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const NearbyScreen(),
+      ),
 
       // ── Active Call ────────────────────────────────────────────
       GoRoute(
@@ -349,10 +433,26 @@ class AppRouter {
 
 /// Главный каркас приложения с премиальной нижней навигацией
 /// На десктопе — адаптивный layout без bottom nav
-class MainScaffold extends StatelessWidget {
+class MainScaffold extends StatefulWidget {
   final Widget child;
 
   const MainScaffold({super.key, required this.child});
+
+  @override
+  State<MainScaffold> createState() => _MainScaffoldState();
+}
+
+class _MainScaffoldState extends State<MainScaffold> {
+  /// Момент последнего нажатия «Назад» на корневом экране —
+  /// выход только по двойному нажатию (стандарт мессенджеров).
+  DateTime? _lastBackPress;
+
+  @override
+  void initState() {
+    super.initState();
+    // Восстанавливаем выбранную иконку приложения (Android aliases)
+    AppIconService.instance.applySaved();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -367,7 +467,13 @@ class MainScaffold extends StatelessWidget {
               selectedIndex: _currentIndex(context),
               onDestinationSelected: (i) {
                 HapticService.instance.selectionClick();
-                final routes = ['/chats', '/calls', '/stories', '/contacts', '/settings'];
+                final routes = [
+                  '/chats',
+                  '/calls',
+                  '/stories',
+                  '/contacts',
+                  '/settings',
+                ];
                 context.go(routes[i]);
               },
               labelType: NavigationRailLabelType.all,
@@ -383,46 +489,74 @@ class MainScaffold extends StatelessWidget {
                   child: const Icon(Icons.bolt, color: Colors.white, size: 18),
                 ),
               ),
-              destinations: const [
-                NavigationRailDestination(
-                  icon: Icon(Icons.chat_bubble_outline),
-                  selectedIcon: Icon(Icons.chat_bubble),
-                  label: Text('Чаты'),
-                ),
-                NavigationRailDestination(
-                  icon: Icon(Icons.call_outlined),
-                  selectedIcon: Icon(Icons.call),
-                  label: Text('Звонки'),
-                ),
-                NavigationRailDestination(
-                  icon: Icon(Icons.auto_awesome_outlined),
-                  selectedIcon: Icon(Icons.auto_awesome),
-                  label: Text('Истории'),
-                ),
-                NavigationRailDestination(
-                  icon: Icon(Icons.people_outline),
-                  selectedIcon: Icon(Icons.people),
-                  label: Text('Контакты'),
-                ),
-                NavigationRailDestination(
-                  icon: Icon(Icons.settings_outlined),
-                  selectedIcon: Icon(Icons.settings),
-                  label: Text('Настройки'),
-                ),
-              ],
+              destinations: _railDestinations(context),
             ),
             const VerticalDivider(width: 1),
-            Expanded(child: child),
+            Expanded(child: widget.child),
           ],
         ),
       );
     }
 
-    // Mobile: bottom navigation bar
-    return Scaffold(
-      body: child,
-      bottomNavigationBar: const CharoBottomNav(),
+    // Mobile: bottom navigation bar + двойное «Назад» для выхода
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        final now = DateTime.now();
+        if (_lastBackPress != null &&
+            now.difference(_lastBackPress!) < const Duration(seconds: 2)) {
+          SystemNavigator.pop();
+          return;
+        }
+        _lastBackPress = now;
+        HapticService.instance.light();
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(CharoLocalizations.of(context)['exit_hint']),
+              duration: const Duration(seconds: 2),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+      },
+      child: Scaffold(
+        body: widget.child,
+        bottomNavigationBar: CharoBottomNav(),
+      ),
     );
+  }
+
+  List<NavigationRailDestination> _railDestinations(BuildContext context) {
+    final l10n = CharoLocalizations.of(context);
+    return [
+      NavigationRailDestination(
+        icon: const Icon(Icons.chat_bubble_outline),
+        selectedIcon: const Icon(Icons.chat_bubble),
+        label: Text(l10n['chats']),
+      ),
+      NavigationRailDestination(
+        icon: const Icon(Icons.call_outlined),
+        selectedIcon: const Icon(Icons.call),
+        label: Text(l10n['calls']),
+      ),
+      NavigationRailDestination(
+        icon: const Icon(Icons.auto_awesome_outlined),
+        selectedIcon: const Icon(Icons.auto_awesome),
+        label: Text(l10n['stories']),
+      ),
+      NavigationRailDestination(
+        icon: const Icon(Icons.people_outline),
+        selectedIcon: const Icon(Icons.people),
+        label: Text(l10n['contacts']),
+      ),
+      NavigationRailDestination(
+        icon: const Icon(Icons.settings_outlined),
+        selectedIcon: const Icon(Icons.settings),
+        label: Text(l10n['settings']),
+      ),
+    ];
   }
 
   int _currentIndex(BuildContext context) {
@@ -454,6 +588,7 @@ class CharoBottomNav extends StatelessWidget {
   Widget build(BuildContext context) {
     final index = _currentIndex(context);
     final colors = context.colors;
+    final l10n = CharoLocalizations.of(context);
 
     return Container(
       decoration: BoxDecoration(
@@ -470,7 +605,13 @@ class CharoBottomNav extends StatelessWidget {
         onDestinationSelected: (i) {
           // Haptic feedback on tab switch
           HapticService.instance.selectionClick();
-          final routes = ['/chats', '/calls', '/stories', '/contacts', '/settings'];
+          final routes = [
+            '/chats',
+            '/calls',
+            '/stories',
+            '/contacts',
+            '/settings',
+          ];
           context.go(routes[i]);
         },
         height: 64,
@@ -478,31 +619,31 @@ class CharoBottomNav extends StatelessWidget {
         surfaceTintColor: Colors.transparent,
         backgroundColor: colors.surface,
         indicatorColor: colors.primary.withOpacity(0.12),
-        destinations: const [
+        destinations: [
           NavigationDestination(
-            icon: Icon(Icons.chat_bubble_outline),
-            selectedIcon: Icon(Icons.chat_bubble),
-            label: 'Чаты',
+            icon: const Icon(Icons.chat_bubble_outline),
+            selectedIcon: const Icon(Icons.chat_bubble),
+            label: l10n['chats'],
           ),
           NavigationDestination(
-            icon: Icon(Icons.call_outlined),
-            selectedIcon: Icon(Icons.call),
-            label: 'Звонки',
+            icon: const Icon(Icons.call_outlined),
+            selectedIcon: const Icon(Icons.call),
+            label: l10n['calls'],
           ),
           NavigationDestination(
-            icon: Icon(Icons.auto_awesome_outlined),
-            selectedIcon: Icon(Icons.auto_awesome),
-            label: 'Истории',
+            icon: const Icon(Icons.auto_awesome_outlined),
+            selectedIcon: const Icon(Icons.auto_awesome),
+            label: l10n['stories'],
           ),
           NavigationDestination(
-            icon: Icon(Icons.people_outline),
-            selectedIcon: Icon(Icons.people),
-            label: 'Контакты',
+            icon: const Icon(Icons.people_outline),
+            selectedIcon: const Icon(Icons.people),
+            label: l10n['contacts'],
           ),
           NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            selectedIcon: Icon(Icons.settings),
-            label: 'Настройки',
+            icon: const Icon(Icons.settings_outlined),
+            selectedIcon: const Icon(Icons.settings),
+            label: l10n['settings'],
           ),
         ],
       ),

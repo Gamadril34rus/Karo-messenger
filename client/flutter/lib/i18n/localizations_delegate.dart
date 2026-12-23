@@ -13,10 +13,21 @@ class CharoLocalizations {
   final Locale locale;
   final Map<String, String> _strings;
 
+  /// Fallback-словари: английский, затем русский. Если в языке перевода
+  /// нет какого-то ключа, показывается английское значение, а не сырой ключ.
+  static final Map<String, String> _en = <String, String>{};
+  static final Map<String, String> _ru = <String, String>{};
+
   CharoLocalizations(this.locale, this._strings);
 
   /// Get a localized string by key
-  String get(String key) => _strings[key] ?? key;
+  String get(String key) => _strings[key] ?? _en[key] ?? _ru[key] ?? key;
+
+  /// Заливка fallback-словарей (вызывается делегатом после загрузки).
+  static void _ensureFallbacks(Map<String, String> en, Map<String, String> ru) {
+    if (_en.isEmpty) _en.addAll(en);
+    if (_ru.isEmpty) _ru.addAll(ru);
+  }
 
   /// Shorthand operator
   String operator [](String key) => get(key);
@@ -45,7 +56,36 @@ class _CharoLocalizationsDelegate
   Future<CharoLocalizations> load(Locale locale) async {
     // Try to load JSON for exact locale
     final strings = await _loadLocaleStrings(locale.languageCode);
+    // Fallback-словари для непереведённых ключей (en → ru)
+    await _loadFallbacks();
     return CharoLocalizations(locale, strings);
+  }
+
+  Future<void> _loadFallbacks() async {
+    try {
+      final en = await _readJson('en');
+      final ru = await _readJson('ru');
+      CharoLocalizations._ensureFallbacks(en, ru);
+    } catch (_) {
+      // Fallback не критичен: ключи покажутся как есть
+    }
+  }
+
+  Future<Map<String, String>> _readJson(String code) async {
+    final paths = [
+      'lib/i18n/strings_$code.json',
+      'assets/i18n/strings_$code.json',
+    ];
+    for (final path in paths) {
+      try {
+        final jsonStr = await rootBundle.loadString(path);
+        final json = jsonDecode(jsonStr) as Map<String, dynamic>;
+        return json.map((k, v) => MapEntry(k, v.toString()));
+      } catch (_) {
+        continue;
+      }
+    }
+    return {};
   }
 
   @override

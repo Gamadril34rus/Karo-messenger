@@ -1,10 +1,12 @@
 // © 2024-2026 Бутаев Алексей Юрьевич. All rights reserved. PROPRIETARY AND CONFIDENTIAL.
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/constants/app_constants.dart';
+import '../../../../i18n/localizations_delegate.dart';
 import '../bloc/auth_bloc.dart';
 
 /// Экран-заставка: тёмный градиент, иконка приложения с мягким свечением,
@@ -19,6 +21,9 @@ class SplashScreen extends StatefulWidget {
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
+  StreamSubscription<AuthState>? _authSub;
+  bool _navigated = false;
+  Timer? _timeoutTimer;
 
   @override
   void initState() {
@@ -31,18 +36,56 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   Future<void> _navigateNext() async {
-    await Future.delayed(const Duration(milliseconds: 2200));
-    if (!mounted) return;
-    final authState = context.read<AuthBloc>().state;
-    if (authState is AuthAuthenticated) {
-      context.go('/chats');
-    } else {
-      context.go('/login');
+    // Минимальное время показа заставки — 2.2 с (анимация логотипа)
+    final minShow = Future<void>.delayed(const Duration(milliseconds: 2200));
+
+    final authBloc = context.read<AuthBloc>();
+    final state = authBloc.state;
+
+    // Сессия уже восстановлена (автономный режим — мгновенно)
+    if (state is AuthAuthenticated || state is AuthUnauthenticated) {
+      await minShow;
+      _go(state is AuthAuthenticated);
+      return;
     }
+
+    // Иначе ждём решения AuthBloc: стрим срабатывает, когда проверка
+    // токена завершится (серверный режим может думать до 15 с —
+    // таймера 2.2 с уже недостаточно, и авторизация «терялась»).
+    final decided = Completer<bool>();
+    _authSub = authBloc.stream.listen((s) {
+      if (!decided.isCompleted) {
+        if (s is AuthAuthenticated) {
+          decided.complete(true);
+        } else if (s is AuthUnauthenticated) {
+          decided.complete(false);
+        }
+      }
+    });
+
+    // Страховочный таймаут: если сервер молчит дольше 20 с —
+    // считаем сессию несуществующей (обычно это serverless-сборка).
+    _timeoutTimer = Timer(const Duration(seconds: 20), () {
+      if (!decided.isCompleted) decided.complete(false);
+    });
+
+    final authenticated = await decided.future;
+    await minShow;
+    _go(authenticated);
+  }
+
+  void _go(bool authenticated) {
+    if (!mounted || _navigated) return;
+    _navigated = true;
+    _authSub?.cancel();
+    _timeoutTimer?.cancel();
+    context.go(authenticated ? '/chats' : '/login');
   }
 
   @override
   void dispose() {
+    _authSub?.cancel();
+    _timeoutTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }
@@ -62,11 +105,7 @@ class _SplashScreenState extends State<SplashScreen>
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [
-              Color(0xFF0B1220),
-              Color(0xFF101A2E),
-              Color(0xFF0B1220),
-            ],
+            colors: [Color(0xFF0B1220), Color(0xFF101A2E), Color(0xFF0B1220)],
             stops: [0.0, 0.55, 1.0],
           ),
         ),
@@ -99,14 +138,15 @@ class _SplashScreenState extends State<SplashScreen>
                   FadeTransition(
                     opacity: entrance,
                     child: ScaleTransition(
-                      scale: Tween<double>(begin: 0.82, end: 1.0)
-                          .animate(entrance),
+                      scale: Tween<double>(
+                        begin: 0.82,
+                        end: 1.0,
+                      ).animate(entrance),
                       child: AnimatedBuilder(
                         animation: _controller,
                         builder: (context, child) => Transform.rotate(
                           // Едва заметное покачивание
-                          angle:
-                              math.sin(_controller.value * math.pi) * 0.03,
+                          angle: math.sin(_controller.value * math.pi) * 0.03,
                           child: child,
                         ),
                         child: Container(
@@ -118,15 +158,13 @@ class _SplashScreenState extends State<SplashScreen>
                             gradient: const LinearGradient(
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
-                              colors: [
-                                Color(0xFF2E5FE8),
-                                Color(0xFF0B1220),
-                              ],
+                              colors: [Color(0xFF2E5FE8), Color(0xFF0B1220)],
                             ),
                             boxShadow: [
                               BoxShadow(
-                                color:
-                                    const Color(0xFF3D7BFF).withOpacity(0.35),
+                                color: const Color(
+                                  0xFF3D7BFF,
+                                ).withOpacity(0.35),
                                 blurRadius: 42,
                                 spreadRadius: 2,
                               ),

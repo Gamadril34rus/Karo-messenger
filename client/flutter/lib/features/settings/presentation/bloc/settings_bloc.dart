@@ -13,8 +13,8 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
   final CharoRepository? _repository;
 
   SettingsBloc({CharoRepository? repository})
-      : _repository = repository,
-        super(const SettingsState()) {
+    : _repository = repository,
+      super(const SettingsState()) {
     on<SettingsLoadRequested>(_onLoadRequested);
     on<SettingsThemeChanged>(_onThemeChanged);
     on<SettingsAccentChanged>(_onAccentChanged);
@@ -39,10 +39,13 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         themeAccent: prefs.getString('settings_themeAccent') ?? 'blue',
         language: prefs.getString('settings_language') ?? 'system',
         textScale: prefs.getDouble('settings_textScale') ?? 1.0,
-        profileVisibility: prefs.getString('settings_profileVisibility') ?? 'everyone',
-        lastSeenVisibility: prefs.getString('settings_lastSeenVisibility') ?? 'everyone',
+        profileVisibility:
+            prefs.getString('settings_profileVisibility') ?? 'everyone',
+        lastSeenVisibility:
+            prefs.getString('settings_lastSeenVisibility') ?? 'everyone',
         whoCanMessage: prefs.getString('settings_whoCanMessage') ?? 'everyone',
-        whoCanAddToGroups: prefs.getString('settings_whoCanAddToGroups') ?? 'contacts',
+        whoCanAddToGroups:
+            prefs.getString('settings_whoCanAddToGroups') ?? 'contacts',
         readReceipts: prefs.getBool('settings_readReceipts') ?? true,
         pushEnabled: prefs.getBool('settings_pushEnabled') ?? true,
         soundEnabled: prefs.getBool('settings_soundEnabled') ?? true,
@@ -64,16 +67,34 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         final privacy = result.privacy;
         final notifications = result.notifications;
 
-        emit(state.copyWith(
-          profileVisibility: _mapPrivacyLevel(privacy['profileVisibility'] as String?),
-          lastSeenVisibility: _mapPrivacyLevel(privacy['lastSeenVisibility'] as String?),
-          whoCanMessage: _mapPrivacyLevel(privacy['whoCanMessage'] as String?),
-          whoCanAddToGroups: _mapPrivacyLevel(privacy['whoCanAddToGroups'] as String?),
-          readReceipts: privacy['readReceipts'] as bool? ?? state.readReceipts,
-          pushEnabled: notifications['pushEnabled'] as bool? ?? notifications['push_enabled'] as bool? ?? state.pushEnabled,
-          soundEnabled: notifications['soundEnabled'] as bool? ?? notifications['sound_enabled'] as bool? ?? state.soundEnabled,
-          language: result.language,
-        ));
+        emit(
+          state.copyWith(
+            profileVisibility: _mapPrivacyLevel(
+              privacy['profileVisibility'] as String?,
+            ),
+            lastSeenVisibility: _mapPrivacyLevel(
+              privacy['lastSeenVisibility'] as String?,
+            ),
+            whoCanMessage: _mapPrivacyLevel(
+              privacy['whoCanMessage'] as String?,
+            ),
+            whoCanAddToGroups: _mapPrivacyLevel(
+              privacy['whoCanAddToGroups'] as String?,
+            ),
+            readReceipts:
+                privacy['readReceipts'] as bool? ?? state.readReceipts,
+            pushEnabled:
+                notifications['pushEnabled'] as bool? ??
+                notifications['push_enabled'] as bool? ??
+                state.pushEnabled,
+            soundEnabled:
+                notifications['soundEnabled'] as bool? ??
+                notifications['sound_enabled'] as bool? ??
+                state.soundEnabled,
+            // Язык — настройка УСТРОЙСТВА: выбранный пользователем язык
+            // не перезаписывается серверным значением при каждом запуске.
+          ),
+        );
         await _persistState(state);
       } catch (e) {
         logger.w('Settings server load failed: $e');
@@ -81,50 +102,77 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     }
   }
 
-  void _onThemeChanged(SettingsThemeChanged event, Emitter<SettingsState> emit) {
+  void _onThemeChanged(
+    SettingsThemeChanged event,
+    Emitter<SettingsState> emit,
+  ) {
     emit(state.copyWith(themeMode: event.themeMode));
     _persistKey('settings_theme', event.themeMode);
   }
 
-  void _onAccentChanged(SettingsAccentChanged event, Emitter<SettingsState> emit) {
+  void _onAccentChanged(
+    SettingsAccentChanged event,
+    Emitter<SettingsState> emit,
+  ) {
     emit(state.copyWith(themeAccent: event.accent));
     _persistKey('settings_themeAccent', event.accent);
   }
 
-  void _onLanguageChanged(SettingsLanguageChanged event, Emitter<SettingsState> emit) {
+  void _onLanguageChanged(
+    SettingsLanguageChanged event,
+    Emitter<SettingsState> emit,
+  ) {
     emit(state.copyWith(language: event.language));
     _persistKey('settings_language', event.language);
     _saveToServer('appearance', {'language': event.language});
   }
 
-  void _onTextScaleChanged(SettingsTextScaleChanged event, Emitter<SettingsState> emit) {
+  void _onTextScaleChanged(
+    SettingsTextScaleChanged event,
+    Emitter<SettingsState> emit,
+  ) {
     emit(state.copyWith(textScale: event.textScale));
     _persistDouble('settings_textScale', event.textScale);
   }
 
-  void _onPrivacyChanged(SettingsPrivacyChanged event, Emitter<SettingsState> emit) {
-    emit(state.copyWith(
-      profileVisibility: event.profileVisibility ?? state.profileVisibility,
-      lastSeenVisibility: event.lastSeenVisibility ?? state.lastSeenVisibility,
-      whoCanMessage: event.whoCanMessage ?? state.whoCanMessage,
-      whoCanAddToGroups: event.whoCanAddToGroups ?? state.whoCanAddToGroups,
-      readReceipts: event.readReceipts ?? state.readReceipts,
-    ));
+  void _onPrivacyChanged(
+    SettingsPrivacyChanged event,
+    Emitter<SettingsState> emit,
+  ) {
+    emit(
+      state.copyWith(
+        profileVisibility: event.profileVisibility ?? state.profileVisibility,
+        lastSeenVisibility:
+            event.lastSeenVisibility ?? state.lastSeenVisibility,
+        whoCanMessage: event.whoCanMessage ?? state.whoCanMessage,
+        whoCanAddToGroups: event.whoCanAddToGroups ?? state.whoCanAddToGroups,
+        readReceipts: event.readReceipts ?? state.readReceipts,
+      ),
+    );
     _persistState(state);
     _saveToServer('privacy', {
-      if (event.profileVisibility != null) 'profileVisibility': event.profileVisibility!.toUpperCase(),
-      if (event.lastSeenVisibility != null) 'lastSeenVisibility': event.lastSeenVisibility!.toUpperCase(),
-      if (event.whoCanMessage != null) 'whoCanMessage': event.whoCanMessage!.toUpperCase(),
-      if (event.whoCanAddToGroups != null) 'whoCanAddToGroups': event.whoCanAddToGroups!.toUpperCase(),
+      if (event.profileVisibility != null)
+        'profileVisibility': event.profileVisibility!.toUpperCase(),
+      if (event.lastSeenVisibility != null)
+        'lastSeenVisibility': event.lastSeenVisibility!.toUpperCase(),
+      if (event.whoCanMessage != null)
+        'whoCanMessage': event.whoCanMessage!.toUpperCase(),
+      if (event.whoCanAddToGroups != null)
+        'whoCanAddToGroups': event.whoCanAddToGroups!.toUpperCase(),
       if (event.readReceipts != null) 'readReceipts': event.readReceipts,
     });
   }
 
-  void _onNotificationChanged(SettingsNotificationChanged event, Emitter<SettingsState> emit) {
-    emit(state.copyWith(
-      pushEnabled: event.pushEnabled ?? state.pushEnabled,
-      soundEnabled: event.soundEnabled ?? state.soundEnabled,
-    ));
+  void _onNotificationChanged(
+    SettingsNotificationChanged event,
+    Emitter<SettingsState> emit,
+  ) {
+    emit(
+      state.copyWith(
+        pushEnabled: event.pushEnabled ?? state.pushEnabled,
+        soundEnabled: event.soundEnabled ?? state.soundEnabled,
+      ),
+    );
     _persistState(state);
     _saveToServer('notifications', {
       if (event.pushEnabled != null) 'pushEnabled': event.pushEnabled,
@@ -132,11 +180,16 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     });
   }
 
-  void _onNetworkChanged(SettingsNetworkChanged event, Emitter<SettingsState> emit) {
-    emit(state.copyWith(
-      proxyEnabled: event.proxyEnabled ?? state.proxyEnabled,
-      proxyAddress: event.proxyAddress ?? state.proxyAddress,
-    ));
+  void _onNetworkChanged(
+    SettingsNetworkChanged event,
+    Emitter<SettingsState> emit,
+  ) {
+    emit(
+      state.copyWith(
+        proxyEnabled: event.proxyEnabled ?? state.proxyEnabled,
+        proxyAddress: event.proxyAddress ?? state.proxyAddress,
+      ),
+    );
     _persistState(state);
     _saveToServer('network', {
       if (event.proxyEnabled != null) 'proxyEnabled': event.proxyEnabled,
@@ -144,11 +197,16 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     });
   }
 
-  void _onMediaQualityChanged(SettingsMediaQualityChanged event, Emitter<SettingsState> emit) {
-    emit(state.copyWith(
-      photoQuality: event.photoQuality ?? state.photoQuality,
-      videoQuality: event.videoQuality ?? state.videoQuality,
-    ));
+  void _onMediaQualityChanged(
+    SettingsMediaQualityChanged event,
+    Emitter<SettingsState> emit,
+  ) {
+    emit(
+      state.copyWith(
+        photoQuality: event.photoQuality ?? state.photoQuality,
+        videoQuality: event.videoQuality ?? state.videoQuality,
+      ),
+    );
     _persistState(state);
     _saveToServer('storage', {
       if (event.photoQuality != null) 'photoQuality': event.photoQuality,
@@ -171,7 +229,8 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
   String _mapPrivacyLevel(String? value) {
     if (value == null) return 'everyone';
     final lower = value.toLowerCase();
-    if (lower == 'nobody' || lower == 'contacts' || lower == 'everyone') return lower;
+    if (lower == 'nobody' || lower == 'contacts' || lower == 'everyone')
+      return lower;
     return 'everyone';
   }
 
@@ -182,10 +241,19 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
       await prefs.setString('settings_themeAccent', state.themeAccent);
       await prefs.setString('settings_language', state.language);
       await prefs.setDouble('settings_textScale', state.textScale);
-      await prefs.setString('settings_profileVisibility', state.profileVisibility);
-      await prefs.setString('settings_lastSeenVisibility', state.lastSeenVisibility);
+      await prefs.setString(
+        'settings_profileVisibility',
+        state.profileVisibility,
+      );
+      await prefs.setString(
+        'settings_lastSeenVisibility',
+        state.lastSeenVisibility,
+      );
       await prefs.setString('settings_whoCanMessage', state.whoCanMessage);
-      await prefs.setString('settings_whoCanAddToGroups', state.whoCanAddToGroups);
+      await prefs.setString(
+        'settings_whoCanAddToGroups',
+        state.whoCanAddToGroups,
+      );
       await prefs.setBool('settings_readReceipts', state.readReceipts);
       await prefs.setBool('settings_pushEnabled', state.pushEnabled);
       await prefs.setBool('settings_soundEnabled', state.soundEnabled);
@@ -292,12 +360,12 @@ final class SettingsPrivacyChanged extends SettingsEvent {
 
   @override
   List<Object?> get props => [
-        profileVisibility,
-        lastSeenVisibility,
-        whoCanMessage,
-        whoCanAddToGroups,
-        readReceipts,
-      ];
+    profileVisibility,
+    lastSeenVisibility,
+    whoCanMessage,
+    whoCanAddToGroups,
+    readReceipts,
+  ];
 }
 
 final class SettingsNotificationChanged extends SettingsEvent {
@@ -410,12 +478,21 @@ class SettingsState extends Equatable {
 
   @override
   List<Object?> get props => [
-        themeMode, themeAccent, language, textScale,
-        profileVisibility, lastSeenVisibility,
-        whoCanMessage, whoCanAddToGroups, readReceipts,
-        pushEnabled, soundEnabled,
-        proxyEnabled, proxyAddress,
-        photoQuality, videoQuality,
-        emergencyEnabled,
-      ];
+    themeMode,
+    themeAccent,
+    language,
+    textScale,
+    profileVisibility,
+    lastSeenVisibility,
+    whoCanMessage,
+    whoCanAddToGroups,
+    readReceipts,
+    pushEnabled,
+    soundEnabled,
+    proxyEnabled,
+    proxyAddress,
+    photoQuality,
+    videoQuality,
+    emergencyEnabled,
+  ];
 }

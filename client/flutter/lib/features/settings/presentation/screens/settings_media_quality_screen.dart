@@ -4,16 +4,19 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../shared/widgets/charo_widgets.dart';
+import '../../../../i18n/localizations_delegate.dart';
 
 /// Настройки качества медиа — премиальный grouped layout
 class SettingsMediaQualityScreen extends StatefulWidget {
   const SettingsMediaQualityScreen({super.key});
 
   @override
-  State<SettingsMediaQualityScreen> createState() => _SettingsMediaQualityScreenState();
+  State<SettingsMediaQualityScreen> createState() =>
+      _SettingsMediaQualityScreenState();
 }
 
-class _SettingsMediaQualityScreenState extends State<SettingsMediaQualityScreen> {
+class _SettingsMediaQualityScreenState
+    extends State<SettingsMediaQualityScreen> {
   String _photoQuality = 'high';
   String _videoQuality = 'high';
   String _voiceQuality = 'high';
@@ -22,23 +25,37 @@ class _SettingsMediaQualityScreenState extends State<SettingsMediaQualityScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Качество медиа')),
+      appBar: AppBar(
+        title: Text(CharoLocalizations.of(context)['media_quality']),
+      ),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 32),
         children: [
           CharoSection(
             title: 'Фото при отправке',
-            children: _buildQualityTiles('photo', _photoQuality, (v) => setState(() => _photoQuality = v)),
+            children: _buildQualityTiles(
+              'photo',
+              _photoQuality,
+              (v) => setState(() => _photoQuality = v),
+            ),
           ),
 
           CharoSection(
             title: 'Видео при отправке',
-            children: _buildQualityTiles('video', _videoQuality, (v) => setState(() => _videoQuality = v)),
+            children: _buildQualityTiles(
+              'video',
+              _videoQuality,
+              (v) => setState(() => _videoQuality = v),
+            ),
           ),
 
           CharoSection(
             title: 'Голосовые сообщения',
-            children: _buildQualityTiles('voice', _voiceQuality, (v) => setState(() => _voiceQuality = v)),
+            children: _buildQualityTiles(
+              'voice',
+              _voiceQuality,
+              (v) => setState(() => _voiceQuality = v),
+            ),
           ),
 
           CharoSection(
@@ -73,14 +90,23 @@ class _SettingsMediaQualityScreenState extends State<SettingsMediaQualityScreen>
                     color: context.colors.primary.withOpacity(0.1),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Icon(Icons.lightbulb_outline, color: context.colors.primary, size: 20),
+                  child: Icon(
+                    Icons.lightbulb_outline,
+                    color: context.colors.primary,
+                    size: 20,
+                  ),
                 ),
                 const SizedBox(width: 16),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Подсказка', style: context.typography.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                      Text(
+                        'Подсказка',
+                        style: context.typography.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                       const SizedBox(height: 8),
                       Text(
                         'Вы можете изменить качество для каждого файла отдельно при отправке. '
@@ -98,17 +124,28 @@ class _SettingsMediaQualityScreenState extends State<SettingsMediaQualityScreen>
     );
   }
 
-  List<Widget> _buildQualityTiles(String type, String current, ValueChanged<String> onChanged) {
+  List<Widget> _buildQualityTiles(
+    String type,
+    String current,
+    ValueChanged<String> onChanged,
+  ) {
     return AppConstants.mediaQuality.entries.map((entry) {
       final label = entry.value['label'] as String;
       final isSelected = current == entry.key;
       String detail = '';
       if (type == 'photo' && entry.value['photoMaxDim'] != null) {
-        detail = 'до ${entry.value['photoMaxDim']}px, качество ${entry.value['photoQuality']}%';
+        detail =
+            'до ${entry.value['photoMaxDim']}px, качество ${entry.value['photoQuality']}%';
       } else if (type == 'video' && entry.value['videoBitrate'] != null) {
         detail = '${(entry.value['videoBitrate'] as int) ~/ 1000} кбит/с';
       } else if (type == 'voice') {
-        detail = entry.key == 'original' ? 'Без сжатия' : entry.key == 'high' ? 'Высокое' : entry.key == 'medium' ? 'Среднее' : 'Эконом';
+        detail = entry.key == 'original'
+            ? 'Без сжатия'
+            : entry.key == 'high'
+            ? 'Высокое'
+            : entry.key == 'medium'
+            ? 'Среднее'
+            : 'Эконом';
       }
 
       return GestureDetector(
@@ -122,9 +159,13 @@ class _SettingsMediaQualityScreenState extends State<SettingsMediaQualityScreen>
                 height: 20,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: isSelected ? context.colors.primary : Colors.transparent,
+                  color: isSelected
+                      ? context.colors.primary
+                      : Colors.transparent,
                   border: Border.all(
-                    color: isSelected ? context.colors.primary : context.colors.onSurface.withOpacity(0.3),
+                    color: isSelected
+                        ? context.colors.primary
+                        : context.colors.onSurface.withOpacity(0.3),
                     width: 2,
                   ),
                 ),
@@ -137,14 +178,24 @@ class _SettingsMediaQualityScreenState extends State<SettingsMediaQualityScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(label, style: context.typography.bodyLarge?.copyWith(
-                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                      color: isSelected ? context.colors.primary : context.colors.onSurface,
-                    )),
+                    Text(
+                      label,
+                      style: context.typography.bodyLarge?.copyWith(
+                        fontWeight: isSelected
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                        color: isSelected
+                            ? context.colors.primary
+                            : context.colors.onSurface,
+                      ),
+                    ),
                     if (detail.isNotEmpty)
-                      Text(detail, style: context.typography.bodySmall?.copyWith(
-                        color: context.colors.onSurface.withOpacity(0.5),
-                      )),
+                      Text(
+                        detail,
+                        style: context.typography.bodySmall?.copyWith(
+                          color: context.colors.onSurface.withOpacity(0.5),
+                        ),
+                      ),
                   ],
                 ),
               ),

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/accessibility/charo_accessibility.dart';
 import '../../../../core/haptic/haptic_service.dart';
+import '../../../../i18n/localizations_delegate.dart';
 import '../../../../shared/widgets/charo_widgets.dart';
 import '../../../../shared/widgets/charo_empty_state.dart';
 import '../bloc/calls_bloc.dart';
@@ -27,9 +28,10 @@ class _CallsScreenState extends State<CallsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = CharoLocalizations.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Звонки'),
+        title: Text(l10n['calls']),
         actions: [
           IconButton(
             icon: const Icon(Icons.search),
@@ -45,11 +47,18 @@ class _CallsScreenState extends State<CallsScreen> {
           if (state is CallsError) {
             return Center(
               child: CharoCard(
-                gradientColors: [context.colors.error.withOpacity(0.08), context.colors.outlineVariant],
+                gradientColors: [
+                  context.colors.error.withOpacity(0.08),
+                  context.colors.outlineVariant,
+                ],
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.error_outline, size: 48, color: context.colors.error),
+                    Icon(
+                      Icons.error_outline,
+                      size: 48,
+                      color: context.colors.error,
+                    ),
                     const SizedBox(height: 16),
                     Text(state.message, style: context.typography.bodyLarge),
                     const SizedBox(height: 16),
@@ -67,10 +76,10 @@ class _CallsScreenState extends State<CallsScreen> {
           }
           final calls = state is CallsLoaded ? state.calls : <CallItem>[];
           if (calls.isEmpty) {
-            return const CharoEmptyState(
+            return CharoEmptyState(
               emoji: '📞',
-              title: 'Нет звонков',
-              subtitle: 'Совершите первый звонок — нажмите кнопку ниже, чтобы выбрать контакт',
+              title: l10n['no_calls'],
+              subtitle: l10n['no_calls_subtitle'],
             );
           }
           return ListView.builder(
@@ -91,6 +100,7 @@ class _CallsScreenState extends State<CallsScreen> {
   }
 
   void _showNewCallSheet(BuildContext context) {
+    final l10n = CharoLocalizations.of(context);
     showModalBottomSheet(
       context: context,
       shape: const RoundedRectangleBorder(
@@ -102,11 +112,14 @@ class _CallsScreenState extends State<CallsScreen> {
           children: [
             Padding(
               padding: const EdgeInsets.all(16),
-              child: Text('Новый звонок', style: context.typography.titleLarge),
+              child: Text(
+                l10n['new_call'],
+                style: context.typography.titleLarge,
+              ),
             ),
             CharoTile(
               icon: Icons.person_add,
-              title: 'Выбрать контакт',
+              title: l10n['select_contact'],
               onTap: () {
                 HapticService.instance.light();
                 Navigator.pop(ctx);
@@ -115,7 +128,7 @@ class _CallsScreenState extends State<CallsScreen> {
             ),
             CharoTile(
               icon: Icons.dialpad,
-              title: 'Набрать номер',
+              title: l10n['dial_number'],
               onTap: () {
                 HapticService.instance.light();
                 Navigator.pop(ctx);
@@ -184,7 +197,10 @@ class _CallTile extends StatelessWidget {
                       ),
                       if (call.duration != null) ...[
                         const SizedBox(width: 6),
-                        Text('• ${_formatDuration(call.duration!)}', style: context.typography.bodySmall),
+                        Text(
+                          '• ${_formatDuration(call.duration!)}',
+                          style: context.typography.bodySmall,
+                        ),
                       ],
                     ],
                   ),
@@ -194,7 +210,10 @@ class _CallTile extends StatelessWidget {
             Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(_formatTime(call.time), style: context.typography.bodySmall),
+                Text(
+                  _formatTime(call.time),
+                  style: context.typography.bodySmall,
+                ),
                 const SizedBox(height: 4),
                 Container(
                   width: 36,
@@ -226,7 +245,8 @@ class _CallTile extends StatelessWidget {
   String _formatTime(DateTime dt) {
     final now = DateTime.now();
     final diff = now.difference(dt);
-    if (diff.inDays == 0) return '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+    if (diff.inDays == 0)
+      return '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
     if (diff.inDays == 1) return 'Вчера';
     return '${dt.day}.${dt.month}';
   }
