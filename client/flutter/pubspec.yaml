@@ -1,7 +1,7 @@
 name: charo_messenger
 description: ЧАРО — мессенджер нового поколения. Быстрый. Приватный. Мощный. Красивый.
 publish_to: 'none'
-version: 1.9.2+6
+version: 1.9.3+7
 
 environment:
   sdk: '>=3.12.0 <4.0.0'

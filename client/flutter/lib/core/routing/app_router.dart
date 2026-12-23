@@ -28,6 +28,7 @@ import '../../features/calls/presentation/screens/active_call_screen.dart';
 import '../../features/calls/presentation/screens/incoming_call_screen.dart';
 import '../../features/chat/presentation/screens/create_chat_screen.dart';
 import '../../features/chat/presentation/screens/forward_message_screen.dart';
+import '../../features/chat/presentation/screens/new_chat_screen.dart';
 import '../../features/contacts/presentation/bloc/contacts_bloc.dart'
     show ContactsBloc;
 import '../../features/profile/presentation/screens/profile_edit_screen.dart';
@@ -333,6 +334,17 @@ class AppRouter {
         path: '/search',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (context, state) => const GlobalSearchScreen(),
+      ),
+
+      // ── New Chat (как в привычных мессенджерах: «карандаш» открывает
+      // список всех, кому можно написать) ─────────────────────────────
+      GoRoute(
+        path: '/new-chat',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => BlocProvider(
+          create: (_) => GetIt.instance<ContactsBloc>(),
+          child: const NewChatScreen(),
+        ),
       ),
 
       // ── Create Chat ──────────────────────────────────────────────

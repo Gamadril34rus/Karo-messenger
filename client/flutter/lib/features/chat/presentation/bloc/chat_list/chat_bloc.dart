@@ -7,6 +7,7 @@ import '../../../../../core/domain/charo_repository.dart';
 import '../../../../../core/network/api_client.dart' show CharoApiException;
 import '../../../../../core/network/ws_client.dart';
 import '../../../../../core/services/autonomous_service.dart';
+import '../../../../../core/services/phone_book_sync_service.dart';
 import '../../../../../core/storage/local_db.dart';
 import '../../../../../core/utils/logger.dart';
 import '../../../data/chat_item.dart';
@@ -90,9 +91,18 @@ final class ChatListLoaded extends ChatListState {
   final List<ChatItem> chats;
   final String? searchQuery;
   final bool showArchived;
-  ChatListLoaded({required this.chats, this.searchQuery, this.showArchived = false});
+
+  /// Люди, найденные глобальным поиском ЧАРО (username/имя/номер),
+  /// когда идёт поиск по списку чатов — как в привычных мессенджерах.
+  final List<UserSearchResult> people;
+  ChatListLoaded({
+    required this.chats,
+    this.searchQuery,
+    this.showArchived = false,
+    this.people = const [],
+  });
   @override
-  List<Object?> get props => [chats, searchQuery, showArchived];
+  List<Object?> get props => [chats, searchQuery, showArchived, people];
 }
 
 final class ChatListError extends ChatListState {
@@ -134,6 +144,10 @@ class ChatListBloc extends Bloc<ChatListEvent, ChatListState> {
     ChatListLoadRequested event,
     Emitter<ChatListState> emit,
   ) async {
+    // Фоновая синхронизация телефонной книги (раз за сессию):
+    // человек установил ЧАРО — попадёт в контакты уже к следующему
+    // открытию списка, без захода на экран «Контакты».
+    PhoneBookSyncService.syncInBackground();
     emit(ChatListLoading());
     try {
       // Сначала пытаемся загрузить из локального кэша
@@ -202,10 +216,27 @@ class ChatListBloc extends Bloc<ChatListEvent, ChatListState> {
       return;
     }
 
+    // Глобальный поиск людей по всему ЧАРО (username / имя / номер) —
+    // секция «Люди в ЧАРО» под результатами по чатам
+    List<UserSearchResult> people = const [];
+    final q = event.query.trim();
+    if (q.length >= 2) {
+      try {
+        people = await _repository.searchUsers(q);
+      } catch (e) {
+        logger.w('Global people search failed: $e');
+      }
+    }
+
     try {
       final result = await _repository.search(event.query);
       // Из результатов поиска чаты — показываем в списке
-      emit(ChatListLoaded(chats: result.chats, searchQuery: event.query, showArchived: currentState.showArchived));
+      emit(ChatListLoaded(
+        chats: result.chats,
+        searchQuery: event.query,
+        showArchived: currentState.showArchived,
+        people: people,
+      ));
     } catch (e) {
       // Локальный поиск по кэшу
       final localChats = await _localDb.getAllChats();
@@ -214,7 +245,12 @@ class ChatListBloc extends Bloc<ChatListEvent, ChatListState> {
               (c.title?.toLowerCase().contains(event.query.toLowerCase()) ?? false))
           .map(_localChatToItem)
           .toList();
-      emit(ChatListLoaded(chats: filtered, searchQuery: event.query, showArchived: currentState.showArchived));
+      emit(ChatListLoaded(
+        chats: filtered,
+        searchQuery: event.query,
+        showArchived: currentState.showArchived,
+        people: people,
+      ));
     }
   }
 

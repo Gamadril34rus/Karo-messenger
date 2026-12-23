@@ -5,8 +5,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/domain/charo_repository.dart' show UserSearchResult;
 import '../../../../core/services/responsive_layout.dart';
 import '../../../../core/accessibility/charo_accessibility.dart';
+import '../../../../core/utils/chat_opener.dart';
 import '../../../../shared/widgets/charo_widgets.dart';
 import '../../../../shared/widgets/charo_empty_state.dart';
 import '../bloc/chat_list/chat_bloc.dart';
@@ -138,14 +140,102 @@ class _ChatListScreenState extends State<ChatListScreen> {
             );
           }
           final chats = state is ChatListLoaded ? state.chats : <ChatItem>[];
+          // Люди, найденные глобальным поиском (секция «Люди в ЧАРО»)
+          final people = (state is ChatListLoaded &&
+                  (state.searchQuery?.trim().isNotEmpty ?? false))
+              ? state.people
+              : const <UserSearchResult>[];
+          final peopleStart = chats.length + (people.isNotEmpty ? 1 : 0);
           return RefreshIndicator(
             onRefresh: () async {
               context.read<ChatListBloc>().add(ChatListLoadRequested());
             },
             child: ListView.builder(
               padding: const EdgeInsets.symmetric(vertical: 4),
-              itemCount: chats.length,
+              itemCount:
+                  chats.length + (people.isNotEmpty ? people.length + 1 : 0),
               itemBuilder: (context, index) {
+                if (index >= chats.length) {
+                  // ── Секция «Люди в ЧАРО» ────────────────────────
+                  if (index == chats.length) {
+                    return Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
+                      child: Row(
+                        children: [
+                          Text(
+                            'Люди в ЧАРО'.toUpperCase(),
+                            style: context.typography.labelMedium?.copyWith(
+                              color: context.colors.primary,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.4,
+                            ),
+                          ),
+                          const Spacer(),
+                          Text(
+                            '${people.length}',
+                            style: context.typography.labelMedium?.copyWith(
+                              color: context.colors.onSurface.withOpacity(0.45),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+                  final u = people[index - peopleStart];
+                  return ListTile(
+                    contentPadding:
+                        const EdgeInsets.symmetric(horizontal: 16),
+                    leading: CircleAvatar(
+                      radius: 24,
+                      backgroundColor:
+                          context.colors.primary.withOpacity(0.15),
+                      child: Text(
+                        (u.displayName?.isNotEmpty ?? false)
+                            ? u.displayName![0].toUpperCase()
+                            : (u.username.isNotEmpty
+                                ? u.username[0].toUpperCase()
+                                : '?'),
+                        style: TextStyle(
+                          color: context.colors.primary,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 18,
+                        ),
+                      ),
+                    ),
+                    title: Text(
+                      (u.displayName?.isNotEmpty ?? false)
+                          ? u.displayName!
+                          : u.username,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      u.username.isNotEmpty
+                          ? '@${u.username}'
+                          : 'Пользователь ЧАРО',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.typography.bodySmall,
+                    ),
+                    trailing: Icon(
+                      Icons.chevron_right,
+                      size: 22,
+                      color: context.colors.onSurface.withOpacity(0.35),
+                    ),
+                    onTap: () async {
+                      await ChatOpener.openPrivateChat(
+                        context,
+                        userId: u.userId,
+                        name: u.displayName ?? u.username,
+                      );
+                      if (context.mounted) {
+                        context
+                            .read<ChatListBloc>()
+                            .add(ChatListLoadRequested());
+                      }
+                    },
+                  );
+                }
                 final chat = chats[index];
                 // Show pinned separator
                 if (index == 0 && chat.isPinned) {
@@ -194,7 +284,9 @@ class _ChatListScreenState extends State<ChatListScreen> {
             ],
           ),
           child: FloatingActionButton(
-            onPressed: () => _showNewChatSheet(context),
+            // Как в привычных мессенджерах: «карандаш» открывает экран
+            // «Новый чат» со всеми, кому можно написать
+            onPressed: () => context.push('/new-chat'),
             elevation: 0,
             backgroundColor: Colors.transparent,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -207,54 +299,6 @@ class _ChatListScreenState extends State<ChatListScreen> {
 
   void _selectChat(String chatId) {
     setState(() => _selectedChatId = chatId);
-  }
-
-  void _showNewChatSheet(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('Новое сообщение', style: context.typography.titleLarge?.copyWith(
-                fontWeight: FontWeight.w600,
-              )),
-              const SizedBox(height: 16),
-              CharoTile(
-                icon: Icons.person_add_outlined,
-                iconColor: context.colors.primary,
-                title: 'Новый чат',
-                subtitle: 'Из контактов телефона',
-                onTap: () { Navigator.pop(ctx); context.push('/contacts'); },
-              ),
-              CharoTile(
-                icon: Icons.group_add_outlined,
-                iconColor: const Color(0xFF10B981),
-                title: 'Новая группа',
-                onTap: () { Navigator.pop(ctx); context.push('/create-chat', extra: {'chatType': 'group'}); },
-              ),
-              CharoTile(
-                icon: Icons.campaign_outlined,
-                iconColor: const Color(0xFF3B82F6),
-                title: 'Новый канал',
-                onTap: () { Navigator.pop(ctx); context.push('/create-chat', extra: {'chatType': 'channel'}); },
-              ),
-              CharoTile(
-                icon: Icons.enhanced_encryption,
-                iconColor: const Color(0xFF8B5CF6),
-                title: 'Секретный чат',
-                onTap: () { Navigator.pop(ctx); context.push('/create-chat', extra: {'chatType': 'secret'}); },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 
   void _showCreateGroupDialog(BuildContext context) {
