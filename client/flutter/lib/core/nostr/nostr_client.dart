@@ -21,6 +21,12 @@ class NostrRelay {
   /// Калбэк на каждый кадр релея: [cmd, ...payload].
   void Function(List<dynamic> frame)? onFrame;
 
+  /// Вызывается после (пере)подключения: клиент досылает REQ
+  /// активных подписок и очередь событий (см. NostrClient.connect
+  /// и _scheduleReconnect — раньше после idle-разрыва релей
+  /// реконнектился «пустым»: без подписки и без очереди).
+  Future<void> Function(String url)? onReady;
+
   NostrRelay(this.url);
 
   bool get isConnected => _ws != null && _sub != null;
@@ -39,6 +45,7 @@ class NostrRelay {
         _scheduleReconnect();
       },
     );
+    await onReady?.call(url);
   }
 
   void _handle(dynamic data) {
@@ -105,6 +112,22 @@ class NostrClient {
 
   Stream<NostrEvent> get events => _events.stream;
 
+  /// Досылаем релею всё, что он мог пропустить, пока был офлайн:
+  /// REQ активных подписок и события из очереди publish(). Вызывается
+  /// и при первом connect(), и после каждого реконнекта — раньше
+  /// после idle-разрыва релей оставался «пустым» (без подписки:
+  /// входящие не приходили; без очереди: publish терялся).
+  Future<void> _onRelayReady(String url) async {
+    for (final r in relays) {
+      if (r.url != url || !r.isConnected) continue;
+      _subscriptions.forEach((subId, filters) => _sendReq(r, subId, filters));
+      if (_pendingEvents.isNotEmpty) {
+        _pendingEvents.forEach((_, ev) => r.send(['EVENT', ev]));
+        _pendingEvents.clear();
+      }
+    }
+  }
+
   /// Подключиться ко всем релеям; упавшие попробуют переподключиться сами.
   /// Параллельно: последовательное подключение занимало до 40с (8с таймаут
   /// на релей), за это время релеи успевали закрыться по idle, а publish()
@@ -112,16 +135,9 @@ class NostrClient {
   Future<void> connect() async {
     await Future.wait(relays.map((r) async {
       r.onFrame = _onRelayFrame;
+      r.onReady = _onRelayReady;
       try {
         await r.connect();
-        // Релей готов: досылаем REQ всех активных подписок — те, что
-        // были созданы до его готовности (см. subscribe()).
-        _subscriptions.forEach((subId, filters) => _sendReq(r, subId, filters));
-        // ...и события, отправленные до готовности (см. publish()).
-        if (_pendingEvents.isNotEmpty && r.isConnected) {
-          _pendingEvents.forEach((_, ev) => r.send(['EVENT', ev]));
-          _pendingEvents.clear();
-        }
       } catch (e) {
         logger.w('Nostr: релей ${r.url} недоступен: $e');
       }
@@ -201,7 +217,8 @@ class NostrClient {
       }
     }
     // Ни один релей ещё не готов (свежая вкладка, connect в полёте):
-    // запоминаем событие — connect() досылат его первому подключившемуся.
+    // запоминаем событие — connect()/_onRelayReady досылат его первому
+    // подключившемуся.
     if (sent == 0) _pendingEvents[id] = event;
     try {
       await completer.future.timeout(timeout);
