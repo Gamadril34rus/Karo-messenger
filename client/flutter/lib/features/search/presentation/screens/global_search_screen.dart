@@ -199,7 +199,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                             child: Icon(
                               c.type == 'private'
                                   ? Icons.person_outline
-                                  : Icons.group_outline,
+                                  : Icons.group_outlined,
                               size: 24,
                               color: context.colors.onSurface.withOpacity(0.45),
                             ),
