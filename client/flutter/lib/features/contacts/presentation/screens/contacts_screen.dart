@@ -605,6 +605,7 @@ class _SectionHeader extends StatelessWidget {
 class _InitialAvatar extends StatelessWidget {
   final String text;
   final bool inCharo;
+  final bool isOnline;
   const _InitialAvatar(this.text, {required this.inCharo, this.isOnline = false});
 
   static const _palette = [
