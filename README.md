@@ -53,6 +53,10 @@ Flutter-мессенджер в духе Telegram: P2P-передача файл
 |:---:|:---:|:---:|
 | ![Настройки](docs/screenshots/54_settings.png) | ![Аккаунт](docs/screenshots/55_account.png) | ![Стикеры](docs/screenshots/24_sticker_packs.png) |
 
+| Анимированные: в духе ICQ | Онлайн-база: поиск «cat» | Анимация прямо в чате |
+|:---:|:---:|:---:|
+| ![Анимированные](docs/screenshots/40_animated_tab.png) | ![Поиск](docs/screenshots/41_emoji_online_search.png) | ![В чате](docs/screenshots/42_animated_in_chat.png) |
+
 | Вход: имя + телефон | Сбой отправки: честный ответ | Ответ адресата в чате |
 |:---:|:---:|:---:|
 | ![Вход](docs/screenshots/01_login.png) | ![Сбой](docs/screenshots/04_chat_failure.png) | ![Ответ](docs/screenshots/31_marina_reply.png) |
