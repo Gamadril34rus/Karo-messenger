@@ -1,6 +1,7 @@
 // © 2024-2026 Бутаев Алексей Юрьевич. All rights reserved. PROPRIETARY AND CONFIDENTIAL.
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:get_it/get_it.dart';
 
@@ -367,7 +368,13 @@ class _ActiveCallScreenState extends State<ActiveCallScreen> {
     _callTimer?.cancel();
 
     _peerConnection?.close();
-    Navigator.of(context).pop();
+    if (!mounted) return;
+    // pop возвращается к списку чатов; fallback — если стек пуст
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/chats');
+    }
   }
 
   // ─── UI ──────────────────────────────────────────────────────────

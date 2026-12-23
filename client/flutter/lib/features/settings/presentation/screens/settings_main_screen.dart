@@ -54,7 +54,7 @@ class SettingsMainScreen extends StatelessWidget {
                     child: InkWell(
                       onTap: () {
                         HapticService.instance.light();
-                        context.go('/settings/account');
+                        context.push('/settings/account');
                       },
                       borderRadius: BorderRadius.circular(20),
                       child: Padding(
@@ -119,35 +119,35 @@ class SettingsMainScreen extends StatelessWidget {
               color: const Color(0xFF3B82F6),
               title: 'Аккаунт',
               subtitle: 'Номер, имя пользователя, «О себе»',
-              onTap: () => context.go('/settings/account'),
+              onTap: () => context.push('/settings/account'),
             ),
             _SettingsTile(
               icon: Icons.chat_bubble_outline,
               color: const Color(0xFFF59E0B),
               title: 'Настройки чатов',
               subtitle: 'Обои, ночной режим, анимации',
-              onTap: () => context.go('/settings/appearance'),
+              onTap: () => context.push('/settings/appearance'),
             ),
             _SettingsTile(
               icon: Icons.lock_outline,
               color: const Color(0xFF10B981),
               title: 'Конфиденциальность',
               subtitle: 'Время захода, устройства, ключи доступа',
-              onTap: () => context.go('/settings/privacy'),
+              onTap: () => context.push('/settings/privacy'),
             ),
             _SettingsTile(
               icon: Icons.notifications_outlined,
               color: const Color(0xFFEF4444),
               title: 'Уведомления',
               subtitle: 'Звуки, звонки, счётчик сообщений',
-              onTap: () => context.go('/settings/notifications'),
+              onTap: () => context.push('/settings/notifications'),
             ),
             _SettingsTile(
               icon: Icons.storage_outlined,
               color: const Color(0xFF3B82F6),
               title: 'Данные и память',
               subtitle: 'Настройки загрузки медиафайлов',
-              onTap: () => context.go('/settings/storage'),
+              onTap: () => context.push('/settings/storage'),
             ),
             _SettingsTile(
               icon: Icons.emoji_emotions_outlined,
@@ -155,14 +155,14 @@ class SettingsMainScreen extends StatelessWidget {
               title: 'Стикеры и эмодзи',
               subtitle: 'Наборы, импорт, избранное',
               // Раньше вело на /chats — «вылетало на главную»
-              onTap: () => context.go('/sticker-import'),
+              onTap: () => context.push('/sticker-import'),
             ),
             _SettingsTile(
               icon: Icons.battery_charging_full,
               color: const Color(0xFFF59E0B),
               title: 'Энергосбережение',
               subtitle: 'Экономия энергии при низком заряде',
-              onTap: () => context.go('/settings/energy'),
+              onTap: () => context.push('/settings/energy'),
             ),
             _SettingsTile(
               icon: Icons.language,
@@ -170,7 +170,7 @@ class SettingsMainScreen extends StatelessWidget {
               title: 'Язык',
               // Название выбранного языка, а не захардкоженное «Русский»
               subtitle: _currentLanguageName(context),
-              onTap: () => context.go('/settings/language'),
+              onTap: () => context.push('/settings/language'),
             ),
 
             const SizedBox(height: 12),
@@ -189,14 +189,14 @@ class SettingsMainScreen extends StatelessWidget {
               color: const Color(0xFF8B5CF6),
               title: 'Политика конфиденциальности',
               subtitle: 'Как ЧАРО обращается с данными',
-              onTap: () => context.go('/settings/privacy-policy'),
+              onTap: () => context.push('/settings/privacy-policy'),
             ),
             _SettingsTile(
               icon: Icons.info_outline,
               color: context.colors.primary,
               title: 'О ЧАРО',
               subtitle: 'Версия ${AppConstants.appVersion}',
-              onTap: () => context.go('/settings/about'),
+              onTap: () => context.push('/settings/about'),
             ),
 
             // ── Удалить аккаунт ───────────────────────────────────

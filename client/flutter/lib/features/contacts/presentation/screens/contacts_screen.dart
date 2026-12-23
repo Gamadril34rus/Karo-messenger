@@ -260,7 +260,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
         ),
       );
     } catch (_) {}
-    if (mounted) context.go('/chat/$chatId');
+    if (mounted) context.push('/chat/$chatId');
   }
 
   // ─── Приглашения ──────────────────────────────────────────────────

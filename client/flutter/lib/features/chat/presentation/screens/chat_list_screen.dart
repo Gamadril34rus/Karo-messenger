@@ -101,7 +101,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                 IconButton(
                   icon: const Icon(Icons.search),
                   tooltip: 'Поиск',
-                  onPressed: () => context.go('/search'),
+                  onPressed: () => context.push('/search'),
                 ),
               ],
       ),
@@ -230,25 +230,25 @@ class _ChatListScreenState extends State<ChatListScreen> {
                 iconColor: context.colors.primary,
                 title: 'Новый чат',
                 subtitle: 'Из контактов телефона',
-                onTap: () { Navigator.pop(ctx); context.go('/contacts'); },
+                onTap: () { Navigator.pop(ctx); context.push('/contacts'); },
               ),
               CharoTile(
                 icon: Icons.group_add_outlined,
                 iconColor: const Color(0xFF10B981),
                 title: 'Новая группа',
-                onTap: () { Navigator.pop(ctx); context.go('/create-chat', extra: {'chatType': 'group'}); },
+                onTap: () { Navigator.pop(ctx); context.push('/create-chat', extra: {'chatType': 'group'}); },
               ),
               CharoTile(
                 icon: Icons.campaign_outlined,
                 iconColor: const Color(0xFF3B82F6),
                 title: 'Новый канал',
-                onTap: () { Navigator.pop(ctx); context.go('/create-chat', extra: {'chatType': 'channel'}); },
+                onTap: () { Navigator.pop(ctx); context.push('/create-chat', extra: {'chatType': 'channel'}); },
               ),
               CharoTile(
                 icon: Icons.enhanced_encryption,
                 iconColor: const Color(0xFF8B5CF6),
                 title: 'Секретный чат',
-                onTap: () { Navigator.pop(ctx); context.go('/create-chat', extra: {'chatType': 'secret'}); },
+                onTap: () { Navigator.pop(ctx); context.push('/create-chat', extra: {'chatType': 'secret'}); },
               ),
             ],
           ),
@@ -346,7 +346,7 @@ class _PremiumChatTile extends StatelessWidget {
                 onSelectChat?.call(chat.id);
               } else {
                 // Mobile: navigate to detail
-                context.go('/chat/${chat.id}');
+                context.push('/chat/${chat.id}');
               }
             },
             onLongPress: () => _showChatActions(context),

@@ -391,7 +391,17 @@ class _StoryCreateScreenState extends State<StoryCreateScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('История опубликована! ✨')),
         );
-        context.go('/stories');
+        // Возврат назад: если открыто поверх — pop, иначе на вкладку
+        if (context.canPop()) {
+          context.pop();
+        } else {
+          // Возврат назад: если открыто поверх — pop, иначе на вкладку
+        if (context.canPop()) {
+          context.pop();
+        } else {
+          context.go('/stories');
+        }
+        }
       }
     } catch (e) {
       logger.e('Story publish failed: $e');

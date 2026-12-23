@@ -38,7 +38,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       appBar: AppBar(
         title: Text(isMe ? 'Мой профиль' : 'Профиль'),
         actions: isMe
-            ? [IconButton(icon: const Icon(Icons.edit_outlined), onPressed: () => context.go('/profile-edit'))]
+            ? [IconButton(icon: const Icon(Icons.edit_outlined), onPressed: () => context.push('/profile-edit'))]
             : [
                 IconButton(icon: const Icon(Icons.call_outlined), onPressed: () => _initCall(false)),
                 IconButton(icon: const Icon(Icons.videocam_outlined), onPressed: () => _initCall(true)),
@@ -254,25 +254,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         icon: Icons.settings_outlined,
                         title: 'Настройки',
                         subtitle: 'Все параметры приложения',
-                        onTap: () => context.go('/settings'),
+                        onTap: () => context.push('/settings'),
                       ),
                       CharoTile(
                         icon: Icons.lock_outline,
                         title: 'Конфиденциальность',
                         subtitle: 'Кто видит профиль, кто может писать',
-                        onTap: () => context.go('/settings/privacy'),
+                        onTap: () => context.push('/settings/privacy'),
                       ),
                       CharoTile(
                         icon: Icons.devices_outlined,
                         title: 'Устройства',
                         subtitle: 'Активные сессии',
-                        onTap: () => context.go('/settings/privacy'),
+                        onTap: () => context.push('/settings/privacy'),
                       ),
                       CharoTile(
                         icon: Icons.enhanced_encryption,
                         title: 'Секретные чаты',
                         subtitle: 'E2E-шифрование Signal Protocol',
-                        onTap: () => context.go('/settings/privacy'),
+                        onTap: () => context.push('/settings/privacy'),
                       ),
                     ],
                   ),
@@ -410,7 +410,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   void _openChat(String userId) {
-    context.go('/chat/$userId');
+    context.push('/chat/$userId');
   }
 
   void _initCall(bool isVideo) {

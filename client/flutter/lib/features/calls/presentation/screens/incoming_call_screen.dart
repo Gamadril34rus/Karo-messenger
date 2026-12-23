@@ -83,13 +83,20 @@ class _IncomingCallScreenState extends State<IncomingCallScreen>
     NotificationService.instance.stopCallSound();
     _ringTimeout?.cancel();
 
-    // Navigate to active call screen
-    context.go('/call/${widget.callId}', extra: {
+    // Закрываем экран входящего звонка, затем открываем активный
+    // поверх стека (push): после звонка pop вернёт к чатам.
+    final callArgs = <String, dynamic>{
       'recipientName': widget.callerName,
       'recipientAvatarUrl': widget.callerAvatarUrl ?? '',
       'isVideo': widget.isVideo,
       'isOutgoing': false,
-    });
+    };
+    if (mounted) {
+      // Роутер берём ДО pop: контекст снятого экрана уже ненадёжен.
+      final router = GoRouter.of(context);
+      Navigator.of(context).pop(); // снимаем экран входящего звонка
+      router.push('/call/${widget.callId}', extra: callArgs);
+    }
   }
 
   void _rejectCall() {

@@ -77,7 +77,9 @@ class _CreateChatScreenState extends State<CreateChatScreen> {
 
       final memberIds = _selectedUsers.map((u) => u.userId).toList();
       final chat = await repository.createChat(widget.chatType, null, memberIds);
-      if (mounted) context.go('/chat/${chat.id}');
+      // pushReplacement: «назад» из созданного чата ведёт к списку чатов,
+      // а не обратно к экрану выбора участников.
+      if (mounted) context.pushReplacement('/chat/${chat.id}');
     } catch (e) {
       logger.e('Create chat failed: $e');
       if (mounted) {

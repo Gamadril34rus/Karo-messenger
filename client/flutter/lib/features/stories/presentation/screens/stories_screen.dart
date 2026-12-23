@@ -152,7 +152,7 @@ class _StoriesScreenState extends State<StoriesScreen> {
               onTap: () {
                 HapticService.instance.light();
                 Navigator.pop(ctx);
-                context.go('/story-create', extra: {'storyType': 'image'});
+                context.push('/story-create', extra: {'storyType': 'image'});
               },
             ),
             CharoTile(
@@ -161,7 +161,7 @@ class _StoriesScreenState extends State<StoriesScreen> {
               onTap: () {
                 HapticService.instance.light();
                 Navigator.pop(ctx);
-                context.go('/story-create', extra: {'storyType': 'video'});
+                context.push('/story-create', extra: {'storyType': 'video'});
               },
             ),
             CharoTile(
@@ -170,7 +170,7 @@ class _StoriesScreenState extends State<StoriesScreen> {
               onTap: () {
                 HapticService.instance.light();
                 Navigator.pop(ctx);
-                context.go('/story-create', extra: {'storyType': 'text'});
+                context.push('/story-create', extra: {'storyType': 'text'});
               },
             ),
           ],

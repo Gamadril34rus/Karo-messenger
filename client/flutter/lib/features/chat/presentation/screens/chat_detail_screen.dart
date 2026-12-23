@@ -173,7 +173,13 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
-          onPressed: () => context.go('/chats'),
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/chats');
+            }
+          },
         ),
         title: _buildAppBarTitle(),
         actions: [
@@ -184,7 +190,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
               final chatTitle = state is ChatDetailLoaded
                   ? state.chatTitle
                   : 'Чат';
-              context.go(
+              context.push(
                 '/chat-members/${widget.chatId}',
                 extra: {'chatTitle': chatTitle},
               );
@@ -441,7 +447,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
             ? state.memberCount
             : null;
         return GestureDetector(
-          onTap: () => context.go('/profile'),
+          onTap: () => context.push('/profile'),
           child: Row(
             children: [
               CharoAvatar(
@@ -936,7 +942,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
   }
 
   void _forwardMessage(MessageItem msg) {
-    context.go(
+    context.push(
       '/forward',
       extra: {'messageId': msg.id, 'messagePreview': msg.text ?? 'Медиа'},
     );
@@ -1305,7 +1311,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
         _showDisappearingTimerPicker();
         break;
       case 'wallpaper':
-        context.go('/chat-wallpaper/${widget.chatId}');
+        context.push('/chat-wallpaper/${widget.chatId}');
         break;
       case 'export':
         context.read<ChatDetailBloc>().add(

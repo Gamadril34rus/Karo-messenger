@@ -123,7 +123,7 @@ class _CallsScreenState extends State<CallsScreen> {
               onTap: () {
                 HapticService.instance.light();
                 Navigator.pop(ctx);
-                context.go('/contacts');
+                context.push('/contacts');
               },
             ),
             CharoTile(
