@@ -1,0 +1,30 @@
+# Не даём free-сервису на Render засыпать: пинг каждые 10 минут.
+#
+# Настройка (один раз, 1 минута):
+#   1. Запустите сервер на Render (см. render.yaml) и скопируйте его адрес,
+#      например https://charo-server-abcd.onrender.com
+#   2. В этом репозитории: Settings → Secrets and variables → Actions →
+#      New repository secret: имя SERVER_URL, значение — адрес сервера.
+#   3. Всё. Workflow сам проснётся по расписанию и будет пинговать /health.
+#
+# Пока секрета SERVER_URL нет — workflow завершается без действий
+# (и не тратит минуты CI), так что можно включать сразу.
+name: Keep-alive
+on:
+  schedule:
+    - cron: '*/10 * * * *'   # каждые 10 минут
+  workflow_dispatch:           # + вручную кнопкой Run workflow
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping server
+        env:
+          SERVER_URL: ${{ secrets.SERVER_URL }}
+        run: |
+          if [ -z "$SERVER_URL" ]; then
+            echo "Секрет SERVER_URL не задан — keepalive выключен (см. README)"
+            exit 0
+          fi
+          curl -fsS --max-time 120 "$SERVER_URL/api/v1/health" \
+            || echo "::warning::Сервер не ответил — проверьте, что он запущен на Render"

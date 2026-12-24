@@ -676,7 +676,10 @@ function hangup(reason) {
 
 // ─── Автовход ──────────────────────────────────────────────
 (function init() {
-  if (S.server) $('serverUrl').value = S.server;
+  // По умолчанию сервер = адрес, с которого открыт веб-клиент
+  // (задеплоенный на Render сервер обслуживает и страницу, и API)
+  if (!S.server) S.server = window.location.origin;
+  $('serverUrl').value = S.server;
   if (S.token && S.user) {
     // Проверим, жив ли токен
     api('/api/v1/users/me').then(() => enterApp()).catch(() => {

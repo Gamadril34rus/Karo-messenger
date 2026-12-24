@@ -1,0 +1,15 @@
+# CI: автотесты сервера на каждый пуш (60 проверок: REST, WS, звонки, медиа, рестарт)
+name: Server tests
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node --check server.js
+      - run: npm test

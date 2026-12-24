@@ -128,6 +128,153 @@ function saveDb() {
     }
   }, 500);
 }
+
+// ─── Персистентность через GitHub (бесплатная замена диска) ────────
+// Free-план Render стирает файловую систему при каждом деплое/засыпании.
+// Решение: держать снапшот базы в ветке `data` репозитория.
+//   CHARO_GITHUB_REPO  — например "ваш-логин/charo-server"
+//   CHARO_GITHUB_TOKEN — fine-grained PAT с Contents: read/write
+// При старте сервер тянет data/charo.json из ветки, при изменениях —
+// пушит (не чаще раза в минуту). Медиа-файлы в снапшот не входят
+// (лимит 100 МБ на файл GitHub): на free их лучше не копить.
+const GH_REPO = process.env.CHARO_GITHUB_REPO || '';
+const GH_TOKEN = process.env.CHARO_GITHUB_TOKEN || '';
+const GH_BRANCH = 'data';
+const GH_ENABLED = !!(GH_REPO && GH_TOKEN);
+
+function ghRequest(method, apiPath, body) {
+  return new Promise((resolve, reject) => {
+    const payload = body ? JSON.stringify(body) : null;
+    const req = https.request({
+      hostname: 'api.github.com',
+      path: apiPath,
+      method,
+      headers: {
+        'User-Agent': 'charo-server-lite',
+        'Authorization': `Bearer ${GH_TOKEN}`,
+        'Accept': 'application/vnd.github+json',
+        ...(payload ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : {}),
+      },
+      timeout: 15000,
+    }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => {
+        const raw = Buffer.concat(chunks).toString('utf8');
+        let json = null;
+        try { json = raw ? JSON.parse(raw) : null; } catch {}
+        resolve({ status: res.statusCode, json });
+      });
+    });
+    req.on('error', reject);
+    req.on('timeout', () => req.destroy(new Error('github timeout')));
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+
+// Тянем актуальный снапшот из ветки data (если локальный файл свежее — не трогаем)
+async function ghRestoreDb() {
+  if (!GH_ENABLED) return;
+  try {
+    // Локальная база есть и она не пуста? Сравним время с коммитом.
+    const localRaw = fs.existsSync(DB_FILE) ? fs.readFileSync(DB_FILE, 'utf8') : null;
+    const localDb = localRaw ? JSON.parse(localRaw) : null;
+    const localCount = localDb ? (localDb.users?.length || 0) + (localDb.messages?.length || 0) : 0;
+
+    const res = await ghRequest('GET', `/repos/${GH_REPO}/contents/data%2Fcharo.json?ref=${GH_BRANCH}`);
+    if (res.status !== 200 || !res.json || !res.json.content) {
+      console.log(`[charo/github] снапшота в ветке ${GH_BRANCH} нет (${res.status}) — начинаем ${localCount ? 'с локального' : 'с пустого'}`);
+      return;
+    }
+    const remote = JSON.parse(Buffer.from(res.json.content, 'base64').toString('utf8'));
+    const remoteCount = (remote.users?.length || 0) + (remote.messages?.length || 0);
+    if (remoteCount > localCount) {
+      db = { ...db, ...remote };
+      if (!db.events) db.events = {};
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+      fs.writeFileSync(DB_FILE, JSON.stringify(db));
+      console.log(`[charo/github] база восстановлена из ветки ${GH_BRANCH}: ${remote.users.length} пользователей, ${remote.messages.length} сообщений`);
+    } else {
+      console.log(`[charo/github] локальная база актуальнее (${localCount} ≥ ${remoteCount}) — не трогаем`);
+    }
+  } catch (e) {
+    console.error('[charo/github] restore не удался:', e.message);
+  }
+}
+
+// Пушим снапшот в ветку data (создаём ветку от main, если её нет)
+let ghPushing = false;
+let ghLastPushAt = 0;
+async function ghSnapshotDb() {
+  if (!GH_ENABLED || ghPushing) return;
+  ghPushing = true;
+  try {
+    const content = Buffer.from(JSON.stringify(db)).toString('base64');
+    // Текущий файл в ветке (нужен sha для обновления)
+    const cur = await ghRequest('GET', `/repos/${GH_REPO}/contents/data%2Fcharo.json?ref=${GH_BRANCH}`);
+    let sha = null, branchExists = true;
+    if (cur.status === 404) {
+      // Ветки нет: создаём пустой коммит-ветку от default branch
+      const repoInfo = await ghRequest('GET', `/repos/${GH_REPO}`);
+      if (repoInfo.status !== 200) throw new Error(`repo info ${repoInfo.status}`);
+      const defBranch = repoInfo.json.default_branch || 'main';
+      const refRes = await ghRequest('GET', `/repos/${GH_REPO}/git/ref/heads%2F${defBranch}`);
+      if (refRes.status !== 200) throw new Error(`ref ${refRes.status}`);
+      const headSha = refRes.json.object.sha;
+      // tree в create-commit требует SHA tree-объекта, а не коммита
+      const commitInfo = await ghRequest('GET', `/repos/${GH_REPO}/git/commits/${headSha}`);
+      if (commitInfo.status !== 200) throw new Error(`commit info ${commitInfo.status}`);
+      const newCommit = await ghRequest('POST', `/repos/${GH_REPO}/git/commits`, {
+        message: 'charo: init data branch',
+        tree: commitInfo.json.tree.sha,
+        parents: [headSha],
+      });
+      if (newCommit.status !== 201) throw new Error(`create commit ${newCommit.status}`);
+      const branchRes = await ghRequest('POST', `/repos/${GH_REPO}/git/refs`, {
+        ref: `refs/heads/${GH_BRANCH}`,
+        sha: newCommit.json.sha,
+      });
+      if (branchRes.status !== 201 && branchRes.status !== 422) throw new Error(`create branch ${branchRes.status}`);
+      branchExists = branchRes.status === 201;
+    } else if (cur.status === 200 && cur.json) {
+      sha = cur.json.sha;
+    } else if (cur.status !== 200) {
+      throw new Error(`get file ${cur.status}`);
+    }
+    const upd = await ghRequest('PUT', `/repos/${GH_REPO}/contents/data%2Fcharo.json`, {
+      message: `charo: snapshot ${new Date().toISOString()}`,
+      content,
+      branch: GH_BRANCH,
+      ...(sha ? { sha } : {}),
+    });
+    if (upd.status === 200 || upd.status === 201) {
+      ghLastPushAt = Date.now();
+      console.log(`[charo/github] снапшот сохранён (${Math.round(content.length * 3 / 4 / 1024)} КБ)`);
+    } else {
+      throw new Error(`put file ${upd.status}: ${upd.json?.message || ''}`);
+    }
+  } catch (e) {
+    console.error('[charo/github] snapshot не удался:', e.message);
+  } finally {
+    ghPushing = false;
+  }
+}
+// Регулярный снапшот: каждые 3 минуты, если были изменения
+let ghDirty = false;
+const _origSaveDb = saveDb;
+saveDb = function () {
+  ghDirty = true;
+  _origSaveDb();
+};
+setInterval(() => {
+  if (GH_ENABLED && ghDirty && Date.now() - ghLastPushAt > 60_000) {
+    ghDirty = false;
+    ghSnapshotDb();
+  }
+}, 180_000).unref();
+
+
 function nextSeq(name) {
   db.counters[name] = (db.counters[name] || 0) + 1;
   return db.counters[name];
@@ -1054,21 +1201,35 @@ server.on('upgrade', (req, socket, head) => {
 // ─── Старт ─────────────────────────────────────────────────────────
 loadDb();
 fs.mkdirSync(MEDIA_DIR, { recursive: true });
-server.listen(PORT, () => {
-  console.log('─'.repeat(60));
-  console.log(`  ЧАРО лайт-сервер запущен: http://localhost:${PORT}`);
-  console.log(`  Веб-клиент:                  http://localhost:${PORT}/`);
-  console.log(`  WebSocket:                   ws://localhost:${PORT}/ws?token=…`);
-  console.log(`  Данные:                      ${DB_FILE}`);
-  console.log('  Вход: регистрация → номер телефона → код из логов сервера');
-  console.log('─'.repeat(60));
-});
+// Персистентность через GitHub: тянем свежий снапшот, слушаем порт
+(async () => {
+  await ghRestoreDb();
+  server.listen(PORT, () => {
+    console.log('─'.repeat(60));
+    console.log(`  ЧАРО лайт-сервер запущен: http://localhost:${PORT}`);
+    console.log(`  Веб-клиент:                  http://localhost:${PORT}/`);
+    console.log(`  WebSocket:                   ws://localhost:${PORT}/ws?token=…`);
+    console.log(`  Данные:                      ${DB_FILE}`);
+    console.log(`  GitHub-снапшоты:             ${GH_ENABLED ? `${GH_REPO} (ветка ${GH_BRANCH})` : 'выключены (нет CHARO_GITHUB_*)'}`);
+    console.log('  Вход: регистрация → номер телефона → код из логов сервера');
+    console.log('─'.repeat(60));
+  });
+})();
 
 // Сохранение при остановке
-for (const sig of ['SIGINT', 'SIGTERM']) {
-  process.on(sig, () => {
-    try { if (saveTimer) { clearTimeout(saveTimer); } fs.writeFileSync(DB_FILE, JSON.stringify(db)); } catch {}
-    console.log('\n[charo] база сохранена, сервер остановлен');
-    process.exit(0);
-  });
+function shutdown(sig) {
+  try { if (saveTimer) { clearTimeout(saveTimer); } fs.writeFileSync(DB_FILE, JSON.stringify(db)); } catch {}
+  // Синхронный лог: process.exit не даст буферизованному stdout утечь
+  try { fs.writeSync(1, `\n[charo] ${sig}: база сохранена${GH_ENABLED ? ', отправляю снапшот в GitHub…' : ''}\n`); } catch {}
+  if (!GH_ENABLED) process.exit(0);
+  // Финальный снапшот в GitHub: держим процесс живым до завершения,
+  // но не дольше 10 секунд (Render даёт ~30 сек на graceful shutdown)
+  ghSnapshotDb().then(
+    () => { try { fs.writeSync(1, '[charo] снапшот отправлен, сервер остановлен\n'); } catch {} process.exit(0); },
+    (e) => { try { fs.writeSync(1, `[charo] снапшот не удался: ${e.message}\n`); } catch {} process.exit(0); },
+  );
+  const killer = setTimeout(() => process.exit(0), 10000);
+  killer.unref();
 }
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
