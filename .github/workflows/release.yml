@@ -47,6 +47,21 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk \
             /tmp/release/charo-${GITHUB_REF_NAME}-android.apk
 
+      # Раздельные APK по архитектурам: ~55 МБ вместо ~130 МБ —
+      # большие универсальные APK часто обрываются при скачивании с телефона,
+      # после чего Android пишет «Ошибка разбора пакета / архив повреждён».
+      - name: Build split APKs
+        working-directory: client/flutter
+        run: flutter build apk --release --split-per-abi --target-platform=android-arm,android-arm64
+
+      - name: Copy split APKs
+        working-directory: client/flutter
+        run: |
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk \
+            /tmp/release/charo-${GITHUB_REF_NAME}-android-arm64.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk \
+            /tmp/release/charo-${GITHUB_REF_NAME}-android-armv7.apk
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
@@ -152,16 +167,20 @@ jobs:
           body: |
             ## ЧАРО ${{ github.ref_name }}
 
-            ### Установка — сервер не нужен
-            - **Android**: скачайте `charo-${{ github.ref_name }}-android.apk` ниже
+            ### Установка на Android
+            - **Android (современные телефоны, ~55 МБ)**: `charo-${{ github.ref_name }}-android-arm64.apk`
+            - **Android (старые телефоны, ~55 МБ)**: `charo-${{ github.ref_name }}-android-armv7.apk`
+            - **Android (универсальный, ~130 МБ)**: `charo-${{ github.ref_name }}-android.apk` — если не знаете архитектуру
             - **Windows**: скачайте `charo-windows-x64.zip`, распакуйте, запустите `charo_messenger.exe`
             - **Linux**: скачайте `charo-linux-x64.tar.gz`, распакуйте, запустите `bundle/charo_messenger`
-            - **Web**: https://gamadril34rus.github.io/Karo-messenger/
+            - **Web**: https://telegajar.onrender.com — мессенджер прямо в браузере
             - **iOS / macOS**: сборка из исходников (Xcode) — см. README
 
-            При первом запуске введите **имя и номер телефона** — аккаунт
-            создаётся на устройстве, сервер не нужен: чаты, стикеры, темы
-            и озвучка работают офлайн, все данные — в локальной базе SQLite.
+            При первом запуске введите **имя и номер телефона** — код
+            подтверждения появится на следующем экране. Аккаунт создаётся
+            на сервере (https://telegajar.onrender.com), чаты синхронизируются
+            между устройствами. Без сети приложение продолжает работать
+            офлайн: данные — в локальной базе SQLite.
           draft: false
           prerelease: false
           files: assets/*
