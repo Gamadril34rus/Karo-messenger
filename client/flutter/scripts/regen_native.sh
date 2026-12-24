@@ -173,7 +173,7 @@ if perms:
 # Без этого флага Android 9+ блокирует такие запросы.
 if 'usesCleartextTraffic' not in m:
     m = m.replace('<application', '<application android:usesCleartextTraffic="true"', 1)
-    print('patched AndroidManifest.xml (cleartext для http-серверов)')
+    print('patched AndroidManifest.xml (cleartext for http servers)')
 
 # Альтернативные иконки: activity-alias с MAIN/LAUNCHER, выключены по умолчанию
 if '.IconDynamic' not in m:
