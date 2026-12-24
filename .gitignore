@@ -62,3 +62,12 @@ minio_data/
 *.config.dart
 # local_db.g.dart is manually maintained (build_runner unavailable in sandbox)
 # When running on real machine: dart run build_runner build will regenerate it
+
+# Собранный Flutter веб-клиент в server-lite (большой, собирается flutter build web)
+server-lite/www/assets/
+server-lite/www/canvaskit/
+server-lite/www/main.dart.js*
+server-lite/www/flutter.js*
+server-lite/www/flutter_bootstrap.js
+server-lite/www/flutter_service_worker.js
+server-lite/www/version.json

@@ -63,11 +63,13 @@ class _LoginScreenState extends State<LoginScreen> {
       );
       return;
     }
-    // Свой сервер (server-lite): серверный вход — имя+телефон
-    // регистрируют аккаунт, затем вход по коду (код покажется на
+    // Свой сервер (server-lite) ИЛИ дефолтный сервер ЧАРО: серверный вход —
+    // имя+телефон регистрируют аккаунт, затем вход по коду (код покажется на
     // следующем экране — SMS не нужны). Иначе — локальная регистрация
     // на устройстве, как раньше.
-    if (ServerConfig.isCustom) {
+    // useServerAuth: дефолтный apiBaseUrl теперь наш Render-хост, но если
+    // пользователь сбросил адрес на «без сервера» — остаёмся локальными.
+    if (ServerConfig.isCustom || ServerConfig.useServerAuth) {
       context.read<AuthBloc>().add(
             AuthServerSignupRequested(name: name, phone: phone),
           );

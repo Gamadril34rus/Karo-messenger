@@ -423,7 +423,11 @@ class WsClient {
   void _tryMirrorDomain() {
     final mirrorIndex = _reconnectAttempts % AppConstants.mirrorDomains.length;
     final mirror = AppConstants.mirrorDomains[mirrorIndex];
-    _currentUrl = '${mirror.replaceAll('https://', 'wss://')}/ws';
+    // Токен обязателен для авторизации WS — переносим query из текущего URL,
+    // иначе после 3 неудачных попыток переподключение потеряет авторизацию.
+    final tokenQuery = Uri.tryParse(_currentUrl ?? '')?.query;
+    _currentUrl = '${mirror.replaceAll('https://', 'wss://')}/ws' +
+        (tokenQuery != null && tokenQuery.isNotEmpty ? '?$tokenQuery' : '');
     logger.i('WS: Пробуем зеркало: $_currentUrl');
     _doConnect();
   }

@@ -12,17 +12,16 @@ class AppConstants {
   static const int appBuildNumber = 9;
 
   // ─── API ──────────────────────────────────────────────────────
-  static const String apiBaseUrl = 'https://api.charo.chat';
-  static const String wsUrl = 'wss://ws.charo.chat';
-  static const String cdnUrl = 'https://cdn.charo.chat';
+  // Наш собственный сервер ЧАРО на Render (задеплоен 2026-12-24).
+  // API и WebSocket на одном хосте; медиа раздаёт сам сервер.
+  static const String apiBaseUrl = 'https://telegajar.onrender.com';
+  static const String wsUrl = 'wss://telegajar.onrender.com/ws';
+  static const String cdnUrl = 'https://telegajar.onrender.com';
 
-  // Зеркальные домены для анти-блокировок
+  // Зеркала (пока одно — наш Render-хост; при появлении новых
+  // доменов добавить сюда же)
   static const List<String> mirrorDomains = [
-    'https://api.charo.chat',
-    'https://api1.charo.chat',
-    'https://api2.charo.chat',
-    'https://charo-api.cloudflare.com',
-    'https://charo-api.bypass.workers.dev',
+    'https://telegajar.onrender.com',
   ];
 
   // DNS-over-HTTPS

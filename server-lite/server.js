@@ -672,10 +672,27 @@ const server = http.createServer(async (req, res) => {
     return res.end();
   }
 
-  // Статика веб-клиента
-  if (req.method === 'GET' && (p === '/' || p === '/index.html')) {
-    try { return sendFile(res, path.join(WWW_DIR, 'index.html')); }
-    catch { return bad(res, 'Веб-клиент не собран (нет www/index.html)', 404); }
+  // Статика веб-клиента: Flutter-сборка (assets/, canvaskit/, *.js) или
+  // простой index.html. Раздаём любые файлы из www/, кроме /api, /ws и /media-files
+  // (медиа хранятся вне www/ — их отдаёт sendMediaFile ниже).
+  if (req.method === 'GET' && !p.startsWith('/api/') && p !== '/ws' && !p.startsWith('/ws?') && !p.startsWith('/media-files/')) {
+    const rel = decodeURIComponent(p.split('?')[0]).replace(/^\/+/, '');
+    const abs = rel ? path.join(WWW_DIR, rel) : path.join(WWW_DIR, 'index.html');
+    // Защита от выхода за пределы www/ (path traversal)
+    if (abs.startsWith(WWW_DIR)) {
+      try {
+        if (rel && !fs.existsSync(abs)) throw new Error('no file');
+        // Каталог или корень → index.html (SPA-фолбэк)
+        if (!rel || fs.statSync(abs).isDirectory()) {
+          return sendFile(res, path.join(WWW_DIR, 'index.html'));
+        }
+        return sendFile(res, abs);
+      } catch { /* файл нет — ниже 404 для не-корневых путей */ }
+    }
+    if (p === '/' || p === '/index.html') {
+      return bad(res, 'Веб-клиент не собран (нет www/index.html)', 404);
+    }
+    return notFound(res);
   }
   if (req.method === 'GET' && p.startsWith('/media-files/')) {
     return sendMediaFile(res, p);
@@ -1154,10 +1171,29 @@ function publicBaseUrl(req) {
 function sendFile(res, filePath) {
   if (!fs.existsSync(filePath)) throw new Error('no file');
   const ext = path.extname(filePath).toLowerCase();
-  const mimes = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
-  const buf = fs.readFileSync(filePath);
-  res.writeHead(200, { 'Content-Type': mimes[ext] || 'application/octet-stream', 'Content-Length': buf.length, 'Access-Control-Allow-Origin': '*' });
-  res.end(buf);
+  const mimes = {
+    '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.mjs': 'application/javascript',
+    '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+    '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json; charset=utf-8',
+    '.wasm': 'application/wasm', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf',
+    '.otf': 'font/otf', '.map': 'application/json', '.webp': 'image/webp', '.gif': 'image/gif',
+  };
+  const stat = fs.statSync(filePath);
+  // Иммутабельные ассеты Flutter (hash в имени) кешируем агрессивно
+  const immutable = /-[0-9a-f]{8,}\.(js|wasm|png|ttf|otf)$/.test(path.basename(filePath));
+  const headers = {
+    'Content-Type': mimes[ext] || 'application/octet-stream',
+    'Content-Length': stat.size,
+    'Access-Control-Allow-Origin': '*',
+  };
+  if (immutable) headers['Cache-Control'] = 'public, max-age=31536000, immutable';
+  res.writeHead(200, headers);
+  // Большие файлы (canvaskit, main.dart.js) стримим, мелкие отдаём целиком
+  if (stat.size > 512 * 1024) {
+    fs.createReadStream(filePath).pipe(res);
+  } else {
+    fs.createReadStream(filePath).pipe(res);
+  }
 }
 function sendMediaFile(res, p) {
   const rel = decodeURIComponent(p.replace('/media-files/', ''));

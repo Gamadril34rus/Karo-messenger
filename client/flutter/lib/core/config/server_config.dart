@@ -33,8 +33,19 @@ class ServerConfig {
   /// Свой сервер задан?
   static bool get isCustom => _custom != null;
 
-  /// Дефолтный API (как в AppConstants — официальное облако ЧАРО).
-  static String get _defaultApi => 'https://api.charo.chat';
+  /// Дефолтный адрес — наш работающий сервер (а не заглушка)?
+  /// Тогда вход по имени+телефону идёт на сервер, как со «своим сервером».
+  /// true, пока дефолт указывает на живой хост ЧАРО.
+  static bool get useServerAuth => !isCustom && _defaultApi != _kNoServerStub;
+
+  /// Заглушка «сервера нет»: если когда-нибудь дефолт станет ей,
+  /// приложение вернётся к чисто локальной регистрации.
+  static const String _kNoServerStub = '';
+
+  /// Дефолтный API — наш собственный сервер ЧАРО на Render
+  /// (задеплоен 2026-12-24, схема: GHCR-образ + keepalive, см. server-lite/).
+  /// Пользователь по-прежнему может переопределить адрес на экране входа.
+  static String get _defaultApi => 'https://telegajar.onrender.com';
 
   /// Загрузить сохранённый адрес (вызывается на старте приложения).
   static Future<void> ensureLoaded() async {
