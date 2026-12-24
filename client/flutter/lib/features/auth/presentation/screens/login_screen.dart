@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/config/server_config.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../shared/widgets/phone_field.dart';
@@ -21,10 +22,28 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _nameController = TextEditingController();
   final _phoneFieldKey = GlobalKey<PhoneFieldState>();
+  final _serverController = TextEditingController();
+  bool _serverSectionOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Сохранённый свой сервер (server-lite) — сразу раскрываем секцию
+    ServerConfig.ensureLoaded().then((_) {
+      final saved = ServerConfig.customRaw;
+      if (saved.isNotEmpty && mounted) {
+        setState(() {
+          _serverController.text = saved;
+          _serverSectionOpen = true;
+        });
+      }
+    });
+  }
 
   @override
   void dispose() {
     _nameController.dispose();
+    _serverController.dispose();
     super.dispose();
   }
 
@@ -44,6 +63,16 @@ class _LoginScreenState extends State<LoginScreen> {
       );
       return;
     }
+    // Свой сервер (server-lite): серверный вход — имя+телефон
+    // регистрируют аккаунт, затем вход по коду (код покажется на
+    // следующем экране — SMS не нужны). Иначе — локальная регистрация
+    // на устройстве, как раньше.
+    if (ServerConfig.isCustom) {
+      context.read<AuthBloc>().add(
+            AuthServerSignupRequested(name: name, phone: phone),
+          );
+      return;
+    }
     context.read<AuthBloc>().add(
           AuthLocalSignupRequested(name: name, phone: phone),
         );
@@ -55,6 +84,14 @@ class _LoginScreenState extends State<LoginScreen> {
       listener: (context, state) {
         if (state is AuthAuthenticated) {
           context.go('/chats');
+        }
+        if (state is AuthOtpSent) {
+          // Серверный вход: код придёт на следующем экране
+          context.go('/verify', extra: {
+            'identifier': state.identifier,
+            'method': state.method,
+            if (state.devCode != null) 'devCode': state.devCode,
+          });
         }
         if (state is AuthError) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -140,7 +177,76 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     textAlign: TextAlign.center,
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 16),
+
+                  // ── Свой сервер (server-lite) ────────────────────
+                  // Приложение умеет работать с собственным сервером
+                  // (server-lite/ в репозитории): введите адрес — и
+                  // вход, чаты и звонки пойдут туда вместо локального
+                  // режима. Пусто = локальный режим без сервера.
+                  if (_serverSectionOpen) ...[
+                    TextField(
+                      controller: _serverController,
+                      keyboardType: TextInputType.url,
+                      decoration: const InputDecoration(
+                        hintText: 'http://192.168.1.5:3000',
+                        prefixIcon: Icon(Icons.dns_outlined),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.tonal(
+                            onPressed: () async {
+                              await ServerConfig.setCustom(_serverController.text);
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      ServerConfig.isCustom
+                                          ? 'Сервер: ${ServerConfig.apiBaseUrl}'
+                                          : 'Локальный режим (без сервера)',
+                                    ),
+                                  ),
+                                );
+                                setState(() {});
+                              }
+                            },
+                            child: const Text('Сохранить'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () async {
+                              _serverController.clear();
+                              await ServerConfig.setCustom(null);
+                              if (mounted) setState(() {});
+                            },
+                            child: const Text('Локально'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                  ] else
+                    TextButton.icon(
+                      onPressed: () => setState(() => _serverSectionOpen = true),
+                      icon: Icon(
+                        Icons.dns_outlined,
+                        size: 18,
+                        color: context.colors.onSurface.withOpacity(0.5),
+                      ),
+                      label: Text(
+                        'Работать через свой сервер',
+                        style: context.typography.bodySmall?.copyWith(
+                          color: context.colors.onSurface.withOpacity(0.5),
+                        ),
+                      ),
+                    ),
+
+                  const SizedBox(height: 16),
 
                   BlocBuilder<AuthBloc, AuthState>(
                     builder: (context, state) {

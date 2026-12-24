@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:web_socket_channel/web_socket_channel.dart';
+import '../config/server_config.dart';
 import '../constants/app_constants.dart';
 import '../storage/secure_storage.dart';
 import '../services/emergency_mode_service.dart';
@@ -81,7 +82,7 @@ class WsClient {
       return;
     }
 
-    _currentUrl = '${AppConstants.wsUrl}?token=$token';
+    _currentUrl = '${ServerConfig.wsUrl}?token=$token';
 
     if (_transport == WsTransport.longPoll) {
       // Уже работаем в fallback-режиме — продолжаем long-polling,
@@ -227,7 +228,7 @@ class WsClient {
       return;
     }
 
-    final url = '${AppConstants.wsUrl}?token=$token';
+    final url = '${ServerConfig.wsUrl}?token=$token';
     logger.i('WS: Пробуем вернуть WSS-соединение...');
 
     try {

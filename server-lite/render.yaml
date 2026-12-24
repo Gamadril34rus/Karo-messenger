@@ -1,0 +1,21 @@
+# Render.com: бесплатный запуск ЧАРО лайт-сервера
+# 1. Создайте репозиторий с содержимым server-lite/
+# 2. На render.com: New → Blueprint → выберите репозиторий
+# 3. Готово: адрес вида https://charo-xxxx.onrender.com
+services:
+  - type: web
+    name: charo
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev || true
+    startCommand: node server.js
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+    # free-план засыпает через 15 минут без трафика — при пробуждении
+    # данные на месте (persistent disk монтируется в /data)
+    disk:
+      name: charo-data
+      mountPath: /data
+      sizeGB: 1

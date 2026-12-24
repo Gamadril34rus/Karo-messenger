@@ -128,6 +128,19 @@ final class AuthLocalSignupRequested extends AuthEvent {
   List<Object?> get props => [name, phone];
 }
 
+/// Регистрация+вход на СВОЁМ сервере (server-lite): создаём аккаунт
+/// (username генерируется из имени), затем запрашиваем код — код
+/// придёт в ответе /auth/login и покажется на экране ввода.
+final class AuthServerSignupRequested extends AuthEvent {
+  final String name;
+  final String phone;
+
+  AuthServerSignupRequested({required this.name, required this.phone});
+
+  @override
+  List<Object?> get props => [name, phone];
+}
+
 /// Удаление аккаунта
 final class AuthDeleteAccountRequested extends AuthEvent {
   final String confirmation; // Пользователь должен ввести "DELETE"
@@ -195,14 +208,19 @@ final class AuthOtpSent extends AuthState {
   final String method;
   final int expiresIn; // секунды
 
+  /// Код из ответа сервера (свой server-lite: SMS не отправляется,
+  /// код приходит прямо в API-ответе и показывается на экране).
+  final String? devCode;
+
   AuthOtpSent({
     required this.identifier,
     required this.method,
     this.expiresIn = 120,
+    this.devCode,
   });
 
   @override
-  List<Object?> get props => [identifier, method, expiresIn];
+  List<Object?> get props => [identifier, method, expiresIn, devCode];
 }
 
 /// Ошибка
@@ -262,6 +280,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     on<AuthOAuthRequested>(_onOAuthRequested);
     on<AuthLogoutRequested>(_onLogoutRequested);
     on<AuthLocalSignupRequested>(_onLocalSignupRequested);
+    on<AuthServerSignupRequested>(_onServerSignupRequested);
     on<AuthDeleteAccountRequested>(_onDeleteAccountRequested);
     on<AuthRefreshRequested>(_onRefreshRequested);
     on<AuthAccountRecoveryRequested>(_onAccountRecoveryRequested);
@@ -346,9 +365,13 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   ) async {
     emit(AuthLoading());
     try {
-      await _repository.login(event.identifier, event.method);
+      final result = await _repository.login(event.identifier, event.method);
 
-      emit(AuthOtpSent(identifier: event.identifier, method: event.method));
+      emit(AuthOtpSent(
+        identifier: event.identifier,
+        method: event.method,
+        devCode: result.devCode,
+      ));
     } on CharoApiException catch (e) {
       emit(AuthError(message: e.message));
     } catch (e) {
@@ -511,6 +534,67 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     } catch (e) {
       logger.e('Local signup error: $e');
       emit(AuthError(message: 'Не удалось создать аккаунт'));
+    }
+  }
+
+  // ─── Регистрация на своём сервере (server-lite) ────────────────
+  Future<void> _onServerSignupRequested(
+    AuthServerSignupRequested event,
+    Emitter<AuthState> emit,
+  ) async {
+    final name = event.name.trim();
+    if (name.isEmpty) {
+      emit(AuthError(message: 'Введите имя'));
+      return;
+    }
+    final phoneDigits = event.phone.replaceAll(RegExp(r'\D'), '');
+    if (phoneDigits.length < 10) {
+      emit(AuthError(message: 'Введите номер телефона'));
+      return;
+    }
+    emit(AuthLoading());
+    try {
+      // username: транслит не нужен — латиница/цифры из имени,
+      // короткие имена дополняем, в конце хвост телефона для уникальности
+      var base = name
+          .replaceAll(RegExp(r'[^a-zA-Z0-9_]'), '_')
+          .replaceAll(RegExp(r'_+'), '_')
+          .replaceAll(RegExp(r'^_+|_+$'), '')
+          .toLowerCase();
+      if (base.length < 3) base = 'charo_$base';
+      if (base.length > 24) base = base.substring(0, 24);
+      final finalUsername = '${base}_${phoneDigits.substring(phoneDigits.length - 4)}';
+
+      // Регистрируем (409 = уже есть — это нормально, просто войдём)
+      try {
+        await _repository.register(
+          username: finalUsername,
+          displayName: name,
+          phone: event.phone,
+          consentGiven: true,
+          ageConfirmed: true,
+          termsAccepted: true,
+        );
+      } on CharoApiException catch (e) {
+        // «занят» — ок, продолжаем вход; прочее — ошибка входа не критична,
+        // login всё равно скажет, есть ли пользователь
+        if (!e.message.contains('занят') && !e.message.contains('registered')) {
+          logger.w('Server signup register: ${e.message}');
+        }
+      }
+
+      // Логин — код придёт в ответе (свой сервер не шлёт SMS)
+      final result = await _repository.login(event.phone, 'phone');
+      emit(AuthOtpSent(
+        identifier: event.phone,
+        method: 'phone',
+        devCode: result.devCode,
+      ));
+    } on CharoApiException catch (e) {
+      emit(AuthError(message: e.message));
+    } catch (e) {
+      logger.e('Server signup error: $e');
+      emit(AuthError(message: 'Сервер недоступен. Проверьте адрес и что server.js запущен.'));
     }
   }
 

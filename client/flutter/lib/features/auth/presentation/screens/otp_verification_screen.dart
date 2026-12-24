@@ -23,6 +23,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   int _resendSeconds = 120;
   late String _identifier;
   late String _method;
+  String? _devCode;
 
   @override
   void didChangeDependencies() {
@@ -32,6 +33,9 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     if (extra != null && extra is Map<String, dynamic>) {
       _identifier = extra['identifier'] as String? ?? '';
       _method = extra['method'] as String? ?? 'phone';
+      // Свой сервер (server-lite): код не шлётся по SMS, он приходит
+      // в ответе /auth/login и передаётся сюда для показа
+      _devCode = extra['devCode'] as String?;
     } else {
       _identifier = '';
       _method = 'phone';
@@ -108,6 +112,40 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 40),
+
+              // Свой сервер: код показываем прямо здесь
+              if (_devCode != null && _devCode!.isNotEmpty) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: context.colors.primary.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: context.colors.primary.withOpacity(0.4)),
+                  ),
+                  child: Column(
+                    children: [
+                      Text(
+                        'Код входа (ваш сервер не шлёт SMS):',
+                        style: context.typography.bodySmall?.copyWith(
+                          color: context.colors.onSurface.withOpacity(0.7),
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _devCode!,
+                        style: context.typography.headlineMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 6,
+                          color: context.colors.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+              ],
 
               // 6 полей OTP
               Row(

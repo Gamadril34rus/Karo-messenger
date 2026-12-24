@@ -214,12 +214,17 @@ class AuthResult {
   final bool requires2fa;
   final String? tempToken;
 
+  /// Код входа, пришедший в ответе сервера (свои server-lite серверы
+  /// не шлют SMS — код показывается на экране ввода).
+  final String? devCode;
+
   const AuthResult({
     required this.accessToken,
     required this.refreshToken,
     required this.userId,
     required this.username,
     this.displayName,
+    this.devCode,
     this.avatarUrl,
     this.requires2fa = false,
     this.tempToken,

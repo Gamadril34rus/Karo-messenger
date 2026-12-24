@@ -1,0 +1,13 @@
+{
+  "name": "charo-server-lite",
+  "version": "1.0.0",
+  "description": "ЧАРО лайт-сервер — сервер мессенджера без зависимостей и без БД (REST + WebSocket + WebRTC-звонки + long-poll)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/test.js"
+  },
+  "engines": { "node": ">=16" },
+  "license": "UNLICENSED",
+  "private": true
+}

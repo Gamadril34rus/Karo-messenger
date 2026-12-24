@@ -139,7 +139,7 @@ c = re.sub(
 app_gradle.write_text(c, **UTF8)
 print('patched android/app/build.gradle.kts')
 
-# ── 2. Android: права + multicast + альтернативные иконки ─────────────────
+# ── 2. Android: права + multicast + cleartext + альтернативные иконки ────
 manifest = flutter_dir / 'android' / 'app' / 'src' / 'main' / 'AndroidManifest.xml'
 m = manifest.read_text(**UTF8)
 perms = []
@@ -167,6 +167,13 @@ if perms:
         1,
     )
     print(f'patched AndroidManifest.xml (+{len(perms)} permissions)')
+
+# Свои серверы (server-lite) часто поднимаются по http:// без TLS —
+# например node server.js на компьютере или в локальной сети.
+# Без этого флага Android 9+ блокирует такие запросы.
+if 'usesCleartextTraffic' not in m:
+    m = m.replace('<application', '<application android:usesCleartextTraffic="true"', 1)
+    print('patched AndroidManifest.xml (cleartext для http-серверов)')
 
 # Альтернативные иконки: activity-alias с MAIN/LAUNCHER, выключены по умолчанию
 if '.IconDynamic' not in m:
@@ -316,6 +323,7 @@ class MainActivity : FlutterActivity() {
 }
 ''', **UTF8)
     print('patched MainActivity.kt (app icon channel)')
+
 
 # ── 3. iOS: usage descriptions + отключение подписи для CI ────────────────
 plist = flutter_dir / 'ios' / 'Runner' / 'Info.plist'

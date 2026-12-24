@@ -1,6 +1,7 @@
 // © 2024-2026 Бутаев Алексей Юрьевич. All rights reserved. PROPRIETARY AND CONFIDENTIAL.
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform, kIsWeb;
+import '../config/server_config.dart';
 import '../constants/app_constants.dart';
 import '../storage/secure_storage.dart';
 import '../utils/logger.dart';
@@ -23,9 +24,15 @@ class ApiClient {
   final SecureStorageHelper _secureStorage;
 
   ApiClient(this._secureStorage) {
+    // Свой сервер (server-lite) задаётся на экране входа; адрес
+    // хранится в SharedPreferences и живёт между запусками.
+    ServerConfig.ensureLoaded();
+    // Адрес могли поменять после создания ApiClient (пользователь
+    // ввёл свой сервер на экране входа) — переключаем Dio на лету.
+    ServerConfig.addListener((url) => _dio.options.baseUrl = url);
     _dio = Dio(
       BaseOptions(
-        baseUrl: AppConstants.apiBaseUrl,
+        baseUrl: ServerConfig.apiBaseUrl,
         connectTimeout: const Duration(seconds: 15),
         receiveTimeout: const Duration(seconds: 60),
         sendTimeout: const Duration(seconds: 60),

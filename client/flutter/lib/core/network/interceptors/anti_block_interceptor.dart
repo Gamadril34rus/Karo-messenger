@@ -1,5 +1,6 @@
 // © 2024-2026 Бутаев Алексей Юрьевич. All rights reserved. PROPRIETARY AND CONFIDENTIAL.
 import 'package:dio/dio.dart';
+import '../../config/server_config.dart';
 import '../../constants/app_constants.dart';
 import '../../utils/logger.dart';
 
@@ -13,6 +14,12 @@ class AntiBlockInterceptor extends Interceptor {
 
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) {
+    // Свой сервер (server-lite): зеркал у него нет — не крутим адреса,
+    // иначе приложение будет стучаться к чужим доменам
+    if (ServerConfig.isCustom) {
+      handler.next(err);
+      return;
+    }
     // Если ошибка связана с недоступностью сервера
     if (_isConnectionError(err)) {
       logger.w('AntiBlock: connection error detected, trying mirror...');

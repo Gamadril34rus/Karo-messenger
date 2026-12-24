@@ -26,16 +26,20 @@ class CharoApiRepository implements CharoRepository {
 
   @override
   Future<AuthResult> login(String identifier, String method) async {
-    await _apiClient.post('/api/v1/auth/login', data: {
+    final response = await _apiClient.post('/api/v1/auth/login', data: {
       'identifier': identifier,
       'method': method,
     });
-    // Server sends OTP — no tokens yet
+    // Server sends OTP — no tokens yet.
+    // Свои серверы (server-lite) не шлют SMS: код приходит прямо
+    // в ответе (devCode) — приложение покажет его на экране ввода.
+    final data = response.asMap;
     return AuthResult(
       accessToken: '',
       refreshToken: '',
       userId: '',
       username: '',
+      devCode: data['code'] as String?,
     );
   }
 
