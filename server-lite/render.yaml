@@ -1,39 +1,32 @@
-# Render.com: бесплатный запуск ЧАРО-сервера за 5 кликов.
+# ЧАРО-сервер на Render.com — рабочая конфигурация (проверено вживую).
 #
-# Как запустить (2 минуты, без карты и без капчи):
-#   1. Зайдите на https://render.com → «Sign in with GitHub» (ваш GitHub-аккаунт).
-#   2. New → Blueprint → выберите репозиторий charo-server.
-#   3. Apply — Render сам создаст сервис по этому файлу.
-#   4. Через 2-3 минуты получите адрес https://charo-server-xxxx.onrender.com
-#   5. Введите этот адрес в приложении ЧАРО («Работать через свой сервер»).
+# Задеплоено: https://telegajar.onrender.com
+# Схема «без билд-минут Render»: Docker-образ собирает GitHub Actions
+# (.github/workflows/docker-publish.yml) и публикует в GHCR, а Render
+# запускает готовый образ (runtime=image) — минуты билд-пайплайна не тратятся.
 #
-# Важно для free-плана:
-#   • Дисков на free нет — файловая система стирается при каждом деплое.
-#     Поэтому сервер поддерживает бесплатную персистентность через GitHub:
-#     задайте env CHARO_GITHUB_REPO (например ваш-логин/charo-server) и
-#     CHARO_GITHUB_TOKEN (fine-grained PAT с Contents: read/write на этот
-#     репозиторий) — база будет автоматически снапшотиться в ветку `data`
-#     и восстанавливаться при старте. Без них работает в памяти.
-#   • Free-сервис засыпает без трафика (~15 мин) и просыпается ~30-50 сек.
-#     Чтобы не засыпал — в репозитории есть .github/workflows/keepalive.yml:
-#     добавьте секрет SERVER_URL, и GitHub сам пингует сервер каждые 10 минут.
+# Если билд-минуты в workspace есть, можно деплоить и из репозитория:
+# замените в Dashboard источник на Git-репо (build: node --version,
+# start: node server.js) — серверу зависимостей не нужно.
+#
+# Настройки сервиса (Dashboard → charo-server → Environment):
+#   CHARO_JWT_SECRET      — секрет для токенов (сгенерирован)
+#   CHARO_GITHUB_REPO     — Gamadril34rus/charo-server (снапшоты базы)
+#   CHARO_GITHUB_TOKEN    — PAT с Contents:read/write
+# Health check: /api/v1/health
+# Keep-alive: секрет SERVER_URL в репозитории → GitHub пингует каждые 10 мин.
 services:
   - type: web
     name: charo-server
-    runtime: node
+    runtime: image
     plan: free
     region: frankfurt
-    buildCommand: npm ci --omit=dev || true
-    startCommand: node server.js
     healthCheckPath: /api/v1/health
     envVars:
       - key: NODE_VERSION
-        value: 20
-      # Долгоживущий секрет для JWT (generateValue создаст свой):
-      # при пересоздании сервиса все сессии слетят — это нормально.
+        value: "20"
       - key: CHARO_JWT_SECRET
-        generateValue: true
-      # Бесплатная персистентность через GitHub (опционально, рекомендуется):
+        sync: false
       - key: CHARO_GITHUB_REPO
         sync: false
       - key: CHARO_GITHUB_TOKEN
