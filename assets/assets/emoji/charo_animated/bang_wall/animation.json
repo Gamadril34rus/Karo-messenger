@@ -1,0 +1,9 @@
+{
+  "id": "bang_wall",
+  "name": "Бьётся об стену",
+  "fps": 10,
+  "frames": 47,
+  "frame_prefix": "frame_",
+  "format": "png",
+  "size": 320
+}
