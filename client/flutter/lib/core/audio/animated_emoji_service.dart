@@ -31,17 +31,26 @@ class AnimatedEmojiData {
     required this.frameOrder,
   });
 
+  /// Парсинг animation.json. Ранние версии конфига не содержали
+  /// unicode/frameFiles/frameOrder — раньше fromJson падал на них и
+  /// весь реестр оставался пустым (виджет показывал текстовый
+  /// фолбэк). Теперь отсутствующие поля выводятся из имеющихся.
   factory AnimatedEmojiData.fromJson(Map<String, dynamic> json) {
+    final frames = json['frames'] as int;
+    final frameOrder =
+        (json['frameOrder'] as List?)?.cast<int>() ?? List.generate(frames, (i) => i);
+    final frameFiles = (json['frameFiles'] as List?)?.cast<String>() ??
+        [for (var i = 0; i < frames; i++) 'frame_$i.png'];
     return AnimatedEmojiData(
       id: json['id'] as String,
       name: json['name'] as String,
-      frameCount: json['frames'] as int,
+      frameCount: frames,
       fps: json['fps'] as int,
       loop: json['loop'] as bool? ?? true,
-      unicode: json['unicode'] as String,
+      unicode: json['unicode'] as String? ?? '😊',
       description: json['description'] as String? ?? '',
-      frameFiles: (json['frameFiles'] as List).cast<String>(),
-      frameOrder: (json['frameOrder'] as List).cast<int>(),
+      frameFiles: frameFiles,
+      frameOrder: frameOrder,
     );
   }
 
@@ -232,6 +241,61 @@ class AnimatedEmojiRegistry {
       size: size,
       autoPlay: autoPlay,
       repeatCount: repeatCount,
+    );
+  }
+}
+
+/// ─── Текст со встроенными анимированными эмодзи ───────────────────
+///
+/// В сообщениях анимированный эмодзи кодируется маркером
+/// `[charo:id]` (например `[charo:bang_wall]`). Такой текст ходит по
+/// сети как обычный юникод-текст — рендерится анимацией только на
+/// устройствах ЧАРО, в остальных клиентах виден читаемый маркер.
+///
+/// Используется в пузыре сообщения (message_bubble.dart).
+class AnimatedEmojiText extends StatelessWidget {
+  final String text;
+  final TextStyle? style;
+  final double emojiSize;
+
+  /// Находит маркеры [charo:id] в тексте.
+  static final _markerRe = RegExp(r'\[charo:([a-z_0-9]+)\]');
+
+  /// Публичный доступ к паттерну — для юнит-тестов.
+  static RegExp get markerPattern => _markerRe;
+
+  const AnimatedEmojiText({
+    super.key,
+    required this.text,
+    this.style,
+    this.emojiSize = 64,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (!text.contains('[charo:')) {
+      return Text(text, style: style);
+    }
+    final spans = <InlineSpan>[];
+    var last = 0;
+    for (final m in _markerRe.allMatches(text)) {
+      if (m.start > last) {
+        spans.add(TextSpan(text: text.substring(last, m.start)));
+      }
+      spans.add(WidgetSpan(
+        alignment: PlaceholderAlignment.middle,
+        child: AnimatedEmojiRegistry.build(
+          id: m.group(1)!,
+          size: emojiSize,
+        ),
+      ));
+      last = m.end;
+    }
+    if (last < text.length) {
+      spans.add(TextSpan(text: text.substring(last)));
+    }
+    return Text.rich(
+      TextSpan(style: style, children: spans),
     );
   }
 }

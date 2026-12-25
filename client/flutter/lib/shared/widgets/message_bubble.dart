@@ -2,6 +2,7 @@
 import 'dart:io' show File;
 
 import 'package:flutter/material.dart';
+import '../../core/audio/animated_emoji_service.dart';
 import '../../core/theme/app_theme.dart';
 
 /// Пузырь сообщения — сердце мессенджера.
@@ -168,8 +169,8 @@ class MessageBubble extends StatelessWidget {
   Widget _buildContent(BuildContext context) {
     switch (type) {
       case 'text':
-        return Text(
-          text ?? '',
+        return AnimatedEmojiText(
+          text: text ?? '',
           style: context.typography.bodyLarge?.copyWith(
             height: 1.45,
           ),
@@ -440,7 +441,9 @@ class MessageBubble extends StatelessWidget {
 
 // ─── Галочки статуса ──────────────────────────────────────────────
 
-/// Иконка статуса сообщения (✓ / ✓✓ / ✓✓ синие)
+/// Иконка статуса сообщения:
+/// часы — отправляется; одна серая ✓ — отправлено; две серые ✓✓ —
+/// доставлено; две ЯРКО-ЗЕЛЁНЫЕ ✓✓ — прочитано.
 class _StatusIcon extends StatelessWidget {
   final MessageStatus status;
 
@@ -456,7 +459,10 @@ class _StatusIcon extends StatelessWidget {
       case MessageStatus.delivered:
         return Icon(Icons.done_all, size: 14, color: context.colors.onSurface.withOpacity(0.4));
       case MessageStatus.read:
-        return Icon(Icons.done_all, size: 14, color: context.colors.primary);
+        // «Кислотный» зелёный — читается на любой теме, в отличие от
+        // theme primary (в тёмных темах primary слишком тусклый).
+        return const Icon(Icons.done_all,
+            size: 14, color: Color(0xFF39FF14));
     }
   }
 }

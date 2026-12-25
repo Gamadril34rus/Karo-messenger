@@ -849,7 +849,22 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
     EmojiStickerSheet.show(
       context,
       onEmojiSelected: (emoji) {
-        _messageController.text += emoji;
+        // Вставка с сохранением каретки: простой `text +=` сбрасывал
+        // selection в начало, и следующий ввод затирал конец строки
+        // (в т.ч. ломалась закрывающая скобка маркера [charo:…]).
+        final t = _messageController;
+        final sel = t.selection;
+        final value = t.text;
+        final start = sel.isValid ? sel.baseOffset : value.length;
+        final end = sel.isValid ? sel.extentOffset : value.length;
+        final clampedStart = start.clamp(0, value.length);
+        final clampedEnd = end.clamp(0, value.length);
+        t.value = TextEditingValue(
+          text: value.replaceRange(
+              clampedStart, clampedEnd, emoji),
+          selection: TextSelection.collapsed(
+              offset: clampedStart + emoji.length),
+        );
       },
       onStickerSelected: (stickerPath) {
         context.read<ChatDetailBloc>().add(

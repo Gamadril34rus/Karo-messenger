@@ -41,6 +41,9 @@ DatabaseConnection _openLocalDb() {
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openLocalDb());
 
+  /// Для юнит-тестов: подключение снаружи (NativeDatabase.inMemory()).
+  AppDatabase.forTesting(DatabaseConnection connection) : super(connection);
+
   @override
   int get schemaVersion => 1;
 
@@ -102,6 +105,27 @@ class AppDatabase extends _$AppDatabase {
       (update(localMessages)..where((t) => t.id.equals(id))).write(
         const LocalMessagesCompanion(isRead: Value(true)),
       );
+
+  /// Доставка подтверждена (ответ адресата в nostr-чате): все мои
+  /// исходящие в этом чате до момента ответа — delivered. Апдейт
+  /// только status: время и прочитанность не трогаем.
+  Future<void> markOutgoingDelivered(String chatId) =>
+      (update(localMessages)
+            ..where((t) => t.chatId.equals(chatId) & t.status.equals('sent')))
+          .write(const LocalMessagesCompanion(
+        status: Value('delivered'),
+      ));
+
+  /// Прочитано (read receipt от адресата): мои исходящие со статусом
+  /// sent/delivered → read («две зелёные галочки»). Отправитель видит
+  /// подтверждение, что собеседник открыл чат.
+  Future<void> markOutgoingRead(String chatId) =>
+      (update(localMessages)
+            ..where((t) => t.chatId.equals(chatId) &
+                t.status.isIn(['sent', 'delivered'])))
+          .write(const LocalMessagesCompanion(
+        status: Value('read'),
+      ));
 
   Future<void> deleteMessage(String id) =>
       (delete(localMessages)..where((t) => t.id.equals(id))).go();

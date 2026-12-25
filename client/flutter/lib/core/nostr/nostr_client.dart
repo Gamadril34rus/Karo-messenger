@@ -21,6 +21,12 @@ class NostrRelay {
   /// Калбэк на каждый кадр релея: [cmd, ...payload].
   void Function(List<dynamic> frame)? onFrame;
 
+  /// Вызывается после (пере)подключения: клиент досылает REQ
+  /// активных подписок и очередь событий (см. NostrClient.connect
+  /// и _scheduleReconnect — раньше после idle-разрыва релей
+  /// реконнектился «пустым»: без подписки и без очереди).
+  Future<void> Function(String url)? onReady;
+
   NostrRelay(this.url);
 
   bool get isConnected => _ws != null && _sub != null;
@@ -39,6 +45,7 @@ class NostrRelay {
         _scheduleReconnect();
       },
     );
+    await onReady?.call(url);
   }
 
   void _handle(dynamic data) {
@@ -85,6 +92,31 @@ class NostrRelay {
     await _ws?.sink.close();
     _ws = null;
   }
+
+  /// Принудительный реконнект «залипшего» сокета (keepalive-страж):
+  /// закрываем и поднимаем заново; onReady (в клиенте) досылат
+  /// подписки и очередь событий. sink.close() на полузакрытом сокете
+  /// может не завершаться (dart2js) — потому с таймаутом.
+  Future<void> forceReconnect() async {
+    if (_closedByUser) return;
+    final ws = _ws;
+    _ws = null;
+    final sub = _sub;
+    _sub = null;
+    if (ws != null) {
+      try {
+        await ws.sink.close().timeout(const Duration(seconds: 3));
+      } catch (_) {}
+      try {
+        await sub?.cancel();
+      } catch (_) {}
+    }
+    try {
+      await connect().timeout(const Duration(seconds: 10));
+    } catch (_) {
+      _scheduleReconnect();
+    }
+  }
 }
 
 /// Набор релеев: подключение, подписки, публикация.
@@ -94,6 +126,10 @@ class NostrClient {
   final Set<String> _seenEventIds = {};
   final Map<String, List<Map<String, dynamic>>> _subscriptions = {};
   final Map<String, Completer<void>> _pendingOk = {};
+
+  /// События, отправленные publish() до готовности релеев:
+  /// досылаются первому подключившемуся (см. connect()).
+  final Map<String, Map<String, dynamic>> _pendingEvents = {};
   int _subCounter = 0;
 
   NostrClient(List<String> urls)
@@ -101,16 +137,89 @@ class NostrClient {
 
   Stream<NostrEvent> get events => _events.stream;
 
-  /// Подключиться ко всем релеям; упавшие попробуют переподключиться сами.
-  Future<void> connect() async {
+  /// Досылаем релею всё, что он мог пропустить, пока был офлайн:
+  /// REQ активных подписок и события из очереди publish(). Вызывается
+  /// и при первом connect(), и после каждого реконнекта — раньше
+  /// после idle-разрыва релей оставался «пустым» (без подписки:
+  /// входящие не приходили; без очереди: publish терялся).
+  Future<void> _onRelayReady(String url) async {
     for (final r in relays) {
+      if (r.url != url || !r.isConnected) continue;
+      _subscriptions.forEach((subId, filters) => _sendReq(r, subId, filters));
+      if (_pendingEvents.isNotEmpty) {
+        _pendingEvents.forEach((_, ev) => r.send(['EVENT', ev]));
+        _pendingEvents.clear();
+      }
+    }
+  }
+
+  /// Keepalive-страж. Релеи рвут WebSocket по простою; иногда кадр
+  /// закрытия не доходит (полузакрытый прокси/туннель) — релей висит
+  /// «подключённым», но глух: подписки молчат, publish теряется.
+  /// Раз в 45 секунд шлём дешёвый REQ «ping» (limit:0 — релей ответит
+  /// одним EOSE); если ответа не было 2 цикла подряд — принудительно
+  /// реконнектим сокет (через _onRelayReady подписка восстановится).
+  Timer? _keepalive;
+  int _keepaliveSeq = 0;
+
+  void _startKeepalive() {
+    _keepalive?.cancel();
+    _keepalive = Timer.periodic(const Duration(seconds: 45), (_) {
+      final seq = ++_keepaliveSeq;
+      final subId = 'ping$seq';
+      var answered = false;
+      // ответ придёт в _onRelayFrame (EOSE/CLOSED на «pingN»)
+      _pingWaiters[subId] = () {
+        answered = true;
+      };
+      for (final r in relays) {
+        if (r.isConnected) {
+          r.send(['REQ', subId, {'kinds': [1], 'limit': 0}]);
+        }
+      }
+      Future.delayed(const Duration(seconds: 10), () {
+        _pingWaiters.remove(subId);
+        if (!answered) {
+          // релеи молчат дольше двух циклов? принудительный реконнект
+          _missedPings++;
+          if (_missedPings >= 2) {
+            _missedPings = 0;
+            _forceReconnectSilent();
+          }
+        } else {
+          _missedPings = 0;
+        }
+      });
+    });
+  }
+
+  final Map<String, void Function()> _pingWaiters = {};
+  int _missedPings = 0;
+
+  void _forceReconnectSilent() {
+    for (final r in relays) {
+      if (r.isConnected) {
+        logger.w('Nostr keepalive: ${r.url} молчит — реконнект');
+        r.forceReconnect();
+      }
+    }
+  }
+
+  /// Подключиться ко всем релеям; упавшие попробуют переподключиться сами.
+  /// Параллельно: последовательное подключение занимало до 40с (8с таймаут
+  /// на релей), за это время релеи успевали закрыться по idle, а publish()
+  /// до готовности не доходил никуда.
+  Future<void> connect() async {
+    _startKeepalive();
+    await Future.wait(relays.map((r) async {
       r.onFrame = _onRelayFrame;
+      r.onReady = _onRelayReady;
       try {
         await r.connect();
       } catch (e) {
         logger.w('Nostr: релей ${r.url} недоступен: $e');
       }
-    }
+    }));
   }
 
   void _onRelayFrame(List<dynamic> frame) {
@@ -124,6 +233,13 @@ class NostrClient {
           try {
             _events.add(NostrEvent.fromJson(frame[2] as Map<String, dynamic>));
           } catch (_) {}
+        }
+        break;
+      case 'EOSE':
+      case 'CLOSED':
+        // ответ keepalive-пинга «REQ pingN»: релей жив
+        if (frame.length > 1 && frame[1] is String) {
+          _pingWaiters[frame[1] as String]?.call();
         }
         break;
       case 'OK':
@@ -150,6 +266,10 @@ class NostrClient {
   }
 
   /// Подписаться на события (все релеи). Возвращает id подписки.
+  /// Релеям, которые ещё не подключились, REQ будет отправлен
+  /// в connect() по факту готовности (иначе подписка терялась —
+  /// connect() идёт последовательно, и релей, не успевший открыться
+  /// к моменту subscribe(), не получал REQ и молчал по idle).
   String subscribe(List<Map<String, dynamic>> filters) {
     final subId = 'charo${_subCounter++}';
     _subscriptions[subId] = filters;
@@ -181,6 +301,10 @@ class NostrClient {
         sent++;
       }
     }
+    // Ни один релей ещё не готов (свежая вкладка, connect в полёте):
+    // запоминаем событие — connect()/_onRelayReady досылат его первому
+    // подключившемуся.
+    if (sent == 0) _pendingEvents[id] = event;
     try {
       await completer.future.timeout(timeout);
     } catch (_) {
@@ -191,6 +315,8 @@ class NostrClient {
   }
 
   Future<void> close() async {
+    _keepalive?.cancel();
+    _keepalive = null;
     for (final r in relays) {
       await r.close();
     }

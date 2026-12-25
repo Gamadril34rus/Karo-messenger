@@ -147,12 +147,17 @@ class AutonomousService {
   // ─── Хелперы для блоков ─────────────────────────────────────────
 
   /// Сохранить сообщение в локальную БД (локальные чаты/группы).
+  ///
+  /// Для входящих nostr-сообщений [markPeerDelivered]: ответ адресата
+  /// доказывает, что его подписка забрала с релеев и наши исходящие —
+  /// помечаем их delivered («две галочки»).
   static Future<void> saveMessage(
     db.AppDatabase localDb, {
     required String chatId,
     required String senderId,
     required String type,
     String? content,
+    bool markPeerDelivered = false,
   }) async {
     final now = DateTime.now();
     await localDb.insertMessage(
@@ -174,5 +179,8 @@ class AutonomousService {
         createdAt: now,
       ),
     );
+    if (markPeerDelivered && chatId.startsWith('nostr:')) {
+      await localDb.markOutgoingDelivered(chatId);
+    }
   }
 }
