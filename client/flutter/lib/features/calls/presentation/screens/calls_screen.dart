@@ -1,7 +1,6 @@
 // © 2024-2026 Бутаев Алексей Юрьевич. All rights reserved. PROPRIETARY AND CONFIDENTIAL.
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/accessibility/charo_accessibility.dart';
 import '../../../../core/haptic/haptic_service.dart';
@@ -88,54 +87,6 @@ class _CallsScreenState extends State<CallsScreen> {
             itemBuilder: (context, index) => _CallTile(call: calls[index]),
           );
         },
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          HapticService.instance.medium();
-          _showNewCallSheet(context);
-        },
-        child: const Icon(Icons.dialpad),
-      ),
-    );
-  }
-
-  void _showNewCallSheet(BuildContext context) {
-    final l10n = CharoLocalizations.of(context);
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(
-                l10n['new_call'],
-                style: context.typography.titleLarge,
-              ),
-            ),
-            CharoTile(
-              icon: Icons.person_add,
-              title: l10n['select_contact'],
-              onTap: () {
-                HapticService.instance.light();
-                Navigator.pop(ctx);
-                context.push('/contacts');
-              },
-            ),
-            CharoTile(
-              icon: Icons.dialpad,
-              title: l10n['dial_number'],
-              onTap: () {
-                HapticService.instance.light();
-                Navigator.pop(ctx);
-              },
-            ),
-          ],
-        ),
       ),
     );
   }

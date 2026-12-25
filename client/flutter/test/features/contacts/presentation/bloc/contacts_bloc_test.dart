@@ -43,7 +43,8 @@ void main() {
     when(() => repository.getContacts()).thenAnswer((_) async => _contacts());
     when(() => repository.addContact(any())).thenAnswer((_) async {});
     when(() => repository.deleteContact(any())).thenAnswer((_) async {});
-    when(() => repository.syncContacts(any())).thenAnswer((_) async {});
+    when(() => repository.syncContacts(any()))
+        .thenAnswer((_) async => <String, dynamic>{});
     // Локальная БД — единственный источник контактов
     when(() => localDb.getAllContacts()).thenAnswer((_) async => <LocalContact>[]);
     when(() => localDb.insertContact(any())).thenAnswer((_) async {});
@@ -84,10 +85,15 @@ void main() {
 
       // Add contact
       bloc.add(ContactAdded(identifier: 'newuser'));
-      await Future.delayed(const Duration(milliseconds: 200));
+      await Future.delayed(const Duration(milliseconds: 500));
 
-      // Should have loaded again after add
-      expect(states.where((s) => s is ContactsLoaded).length, greaterThanOrEqualTo(2));
+      // После добавления bloc снова запросил контакты у репозитория.
+      // (Раньше проверяли количеством эмитов, но bloc дедуплицирует
+      // одинаковые состояния — список больше не мигает; поэтому теперь
+      // проверяем сам факт перезагрузки: addContact + повторный getContacts.)
+      verify(() => repository.addContact('newuser')).called(1);
+      verify(() => repository.getContacts()).called(greaterThanOrEqualTo(2));
+      expect(states.where((s) => s is ContactsLoaded), isNotEmpty);
 
       bloc.close();
     });

@@ -200,11 +200,16 @@ class _ContactsScreenState extends State<ContactsScreen> {
               )
               .toList();
 
+          // Сервер ещё может ответить (холодный старт хостинга) — не
+          // спешим с «Контактов пока нет», если загрузка ещё идёт.
+          final loadingSomething = state is ContactsLoading ||
+              (loaded?.phoneBookLookupInProgress ?? false);
           if ((bookInCharo.isEmpty &&
                   nostrContacts.isEmpty &&
                   serverContacts.isEmpty &&
                   toInvite.isEmpty &&
                   searchResults.isEmpty) &&
+              !loadingSomething &&
               (loaded?.phoneBookError == null || phoneBook.isEmpty)) {
             return CharoEmptyState(
               emoji: '👥',
@@ -212,6 +217,14 @@ class _ContactsScreenState extends State<ContactsScreen> {
               subtitle:
                   '${loaded?.phoneBookError ?? 'Откройте этот экран в приложении на телефоне — здесь появятся контакты из вашей адресной книги. Или найдите человека по @username в поиске выше.'}',
             );
+          }
+          if (bookInCharo.isEmpty &&
+              nostrContacts.isEmpty &&
+              serverContacts.isEmpty &&
+              toInvite.isEmpty &&
+              searchResults.isEmpty &&
+              loadingSomething) {
+            return const Center(child: CircularProgressIndicator());
           }
 
           return Column(

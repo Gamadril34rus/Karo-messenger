@@ -175,14 +175,24 @@ if 'usesCleartextTraffic' not in m:
     m = m.replace('<application', '<application android:usesCleartextTraffic="true"', 1)
     print('patched AndroidManifest.xml (cleartext for http servers)')
 
-# Альтернативные иконки: activity-alias с MAIN/LAUNCHER, выключены по умолчанию
+# Альтернативные иконки: activity-alias с MAIN/LAUNCHER, выключены по умолчанию.
+# default — сама MainActivity, у альтернативных вариантов собственный alias.
+ICON_ALIASES = {
+    'dynamic': 'ic_launcher_dynamic',
+    'premium': 'ic_launcher_premium',
+    'dark': 'ic_launcher_dark',
+    'emerald': 'ic_launcher_emerald',
+    'sunset': 'ic_launcher_sunset',
+    'aqua': 'ic_launcher_aqua',
+    'retro': 'ic_launcher_retro',
+}
 if '.IconDynamic' not in m:
-    aliases = (
+    aliases = ''.join(
         '        <activity-alias\n'
-        '            android:name=".IconDynamic"\n'
+        f'            android:name=".Icon{key.capitalize()}"\n'
         '            android:enabled="false"\n'
         '            android:exported="true"\n'
-        '            android:icon="@mipmap/ic_launcher_dynamic"\n'
+        f'            android:icon="@mipmap/{icon}"\n'
         '            android:label="ЧАРО"\n'
         '            android:targetActivity=".MainActivity">\n'
         '            <intent-filter>\n'
@@ -190,22 +200,10 @@ if '.IconDynamic' not in m:
         '                <category android:name="android.intent.category.LAUNCHER" />\n'
         '            </intent-filter>\n'
         '        </activity-alias>\n'
-        '        <activity-alias\n'
-        '            android:name=".IconPremium"\n'
-        '            android:enabled="false"\n'
-        '            android:exported="true"\n'
-        '            android:icon="@mipmap/ic_launcher_premium"\n'
-        '            android:label="ЧАРО"\n'
-        '            android:targetActivity=".MainActivity">\n'
-        '            <intent-filter>\n'
-        '                <action android:name="android.intent.action.MAIN" />\n'
-        '                <category android:name="android.intent.category.LAUNCHER" />\n'
-        '            </intent-filter>\n'
-        '        </activity-alias>\n'
-        '    '
+        for key, icon in ICON_ALIASES.items()
     )
-    m = m.replace('</application>', aliases + '</application>', 1)
-    print('patched AndroidManifest.xml (activity-alias IconDynamic/IconPremium)')
+    m = m.replace('</application>', aliases + '    </application>', 1)
+    print(f'patched AndroidManifest.xml (activity-alias для {len(ICON_ALIASES)} иконок)')
 manifest.write_text(m, **UTF8)
 
 # ── 2b. Android: иконки лончера ЧАРО (все плотности + adaptive) ──────────
@@ -227,6 +225,11 @@ adaptive_pairs = [
     ('ic_launcher', 'ic_launcher_background_default', 'ic_launcher_foreground'),
     ('ic_launcher_dynamic', 'ic_launcher_background_dynamic', 'ic_launcher_dynamic_foreground'),
     ('ic_launcher_premium', 'ic_launcher_background_premium', 'ic_launcher_premium_foreground'),
+    ('ic_launcher_dark', 'ic_launcher_background_dark', 'ic_launcher_dark_foreground'),
+    ('ic_launcher_emerald', 'ic_launcher_background_emerald', 'ic_launcher_emerald_foreground'),
+    ('ic_launcher_sunset', 'ic_launcher_background_sunset', 'ic_launcher_sunset_foreground'),
+    ('ic_launcher_aqua', 'ic_launcher_background_aqua', 'ic_launcher_aqua_foreground'),
+    ('ic_launcher_retro', 'ic_launcher_background_retro', 'ic_launcher_retro_foreground'),
 ]
 for icon_name, bg_name, fg_name in adaptive_pairs:
     (anydpi / f'{icon_name}.xml').write_text(
@@ -241,6 +244,11 @@ gradients = {
     'ic_launcher_background_default': ('#2E5FE8', '#0B1220'),
     'ic_launcher_background_dynamic': ('#FF8A42', '#E52E71'),
     'ic_launcher_background_premium': ('#7B2CBF', '#F6AD55'),
+    'ic_launcher_background_dark': ('#181A20', '#08090C'),
+    'ic_launcher_background_emerald': ('#10B981', '#064E3B'),
+    'ic_launcher_background_sunset': ('#C42F82', '#38124A'),
+    'ic_launcher_background_aqua': ('#0891AD', '#052836'),
+    'ic_launcher_background_retro': ('#F59E0B', '#78350F'),
 }
 for bg_name, (top, bottom) in gradients.items():
     (drawable_dir / f'{bg_name}.xml').write_text(
@@ -271,6 +279,11 @@ class MainActivity : FlutterActivity() {
         "default" to "com.charo.charo_messenger.MainActivity",
         "dynamic" to "com.charo.charo_messenger.IconDynamic",
         "premium" to "com.charo.charo_messenger.IconPremium",
+        "dark" to "com.charo.charo_messenger.IconDark",
+        "emerald" to "com.charo.charo_messenger.IconEmerald",
+        "sunset" to "com.charo.charo_messenger.IconSunset",
+        "aqua" to "com.charo.charo_messenger.IconAqua",
+        "retro" to "com.charo.charo_messenger.IconRetro",
     )
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

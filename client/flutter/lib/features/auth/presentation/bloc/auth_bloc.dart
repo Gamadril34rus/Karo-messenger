@@ -1,4 +1,6 @@
 // © 2024-2026 Бутаев Алексей Юрьевич. All rights reserved. PROPRIETARY AND CONFIDENTIAL.
+import 'dart:async';
+
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:get_it/get_it.dart';
@@ -10,6 +12,7 @@ import '../../../../core/storage/secure_storage.dart';
 import '../../../../core/network/ws_client.dart';
 import '../../../../core/audio/notification_service.dart';
 import '../../../../core/services/autonomous_service.dart';
+import '../../../../core/services/startup_permissions_service.dart';
 import '../../../../core/storage/local_db.dart' as db;
 import '../../../../core/utils/logger.dart';
 
@@ -323,6 +326,12 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
             displayName: await AutonomousService.profileName(),
           ),
         );
+        // Первый вход: спрашиваем все разрешения пачкой (уведомления,
+        // камера, микрофон, контакты, гео, медиа) — как в привычных
+        // мессенджерах. Не блокирует вход: диалоги поверх логина.
+        unawaited(
+          StartupPermissionsService.instance.requestIfFirstLogin(),
+        );
         return;
       }
 
@@ -345,6 +354,9 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
           displayName: profile.displayName,
           avatarUrl: profile.avatarUrl,
         ),
+      );
+      unawaited(
+        StartupPermissionsService.instance.requestIfFirstLogin(),
       );
     } catch (e) {
       logger.w('Auth check failed: $e');
@@ -425,6 +437,9 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
           displayName: result.displayName,
           avatarUrl: result.avatarUrl,
         ),
+      );
+      unawaited(
+        StartupPermissionsService.instance.requestIfFirstLogin(),
       );
     } on CharoApiException catch (e) {
       emit(AuthError(message: e.message));
@@ -530,6 +545,9 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
           username: 'me',
           displayName: name,
         ),
+      );
+      unawaited(
+        StartupPermissionsService.instance.requestIfFirstLogin(),
       );
     } catch (e) {
       logger.e('Local signup error: $e');
@@ -657,6 +675,9 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
           avatarUrl: profile.avatarUrl,
         ),
       );
+      unawaited(
+        StartupPermissionsService.instance.requestIfFirstLogin(),
+      );
     } on CharoApiException catch (e) {
       emit(AuthError(message: e.message));
     } catch (e) {
@@ -708,6 +729,9 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
           displayName: result.displayName,
           avatarUrl: result.avatarUrl,
         ),
+      );
+      unawaited(
+        StartupPermissionsService.instance.requestIfFirstLogin(),
       );
     } on CharoApiException catch (e) {
       emit(AuthError(message: e.message));

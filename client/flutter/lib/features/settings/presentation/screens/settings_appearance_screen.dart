@@ -203,34 +203,22 @@ class _SettingsAppearanceScreenState extends State<SettingsAppearanceScreen> {
                 ),
               Padding(
                 padding: const EdgeInsets.all(16),
-                child: Row(
+                // Сетка значков: 8 вариантов (ЧАРО + 7 альтернативных),
+                // Wrap сам раскладывает плитки по ширине экрана.
+                child: Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
                   children: [
-                    _AppIconOption(
-                      asset: AppIconService.availableIcons['default'],
-                      isSelected: _appIcon == 'default',
-                      label: 'ЧАРО',
-                      enabled:
-                          AppIconService.instance.isSupported && !_iconBusy,
-                      onTap: () => _selectAppIcon('default'),
-                    ),
-                    const SizedBox(width: 12),
-                    _AppIconOption(
-                      asset: AppIconService.availableIcons['dynamic'],
-                      isSelected: _appIcon == 'dynamic',
-                      label: CharoLocalizations.of(context)['app_icon_dynamic'],
-                      enabled:
-                          AppIconService.instance.isSupported && !_iconBusy,
-                      onTap: () => _selectAppIcon('dynamic'),
-                    ),
-                    const SizedBox(width: 12),
-                    _AppIconOption(
-                      asset: AppIconService.availableIcons['premium'],
-                      isSelected: _appIcon == 'premium',
-                      label: CharoLocalizations.of(context)['app_icon_premium'],
-                      enabled:
-                          AppIconService.instance.isSupported && !_iconBusy,
-                      onTap: () => _selectAppIcon('premium'),
-                    ),
+                    for (final entry in AppIconService.availableIcons.entries)
+                      _AppIconOption(
+                        asset: entry.value,
+                        isSelected: _appIcon == entry.key,
+                        label: AppIconService.iconLabels[entry.key] ??
+                            entry.key,
+                        enabled:
+                            AppIconService.instance.isSupported && !_iconBusy,
+                        onTap: () => _selectAppIcon(entry.key),
+                      ),
                   ],
                 ),
               ),

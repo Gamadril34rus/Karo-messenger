@@ -22,10 +22,29 @@ class AppIconService {
   static const String prefKey = 'app_icon';
 
   /// Доступные иконки: ключ → ресурс для превью в UI.
+  /// Ключи совпадают с activity-alias в AndroidManifest (regen_native.sh)
+  /// и картой components в MainActivity.kt.
   static const Map<String, String> availableIcons = {
     'default': 'assets/icons/app_icon.png',
     'dynamic': 'assets/launcher/icons_dynamic.png',
     'premium': 'assets/launcher/icons_premium.png',
+    'dark': 'assets/launcher/icons_dark.png',
+    'emerald': 'assets/launcher/icons_emerald.png',
+    'sunset': 'assets/launcher/icons_sunset.png',
+    'aqua': 'assets/launcher/icons_aqua.png',
+    'retro': 'assets/launcher/icons_retro.png',
+  };
+
+  /// Человекочитаемые названия (лочер → подпись в настройках).
+  static const Map<String, String> iconLabels = {
+    'default': 'ЧАРО',
+    'dynamic': 'Динамичная',
+    'premium': 'Премиум',
+    'dark': 'Тёмная',
+    'emerald': 'Изумруд',
+    'sunset': 'Закат',
+    'aqua': 'Бирюза',
+    'retro': 'Ретро',
   };
 
   /// Смена иконки работает только на Android: на iOS/macOS нужны

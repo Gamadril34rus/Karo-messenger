@@ -117,7 +117,7 @@ class _MockRepository implements CharoRepository {
   @override Future<List<ContactItem>> getContacts() async => [];
   @override Future<void> addContact(String identifier) async {}
   @override Future<void> deleteContact(String userId) async {}
-  @override Future<void> syncContacts(List<String> phones) async {}
+  @override Future<Map<String, dynamic>> syncContacts(List<String> phones) async => <String, dynamic>{};
   @override Future<List<PhoneUser>> lookupPhones(List<String> phones) async => [];
   @override Future<List<PhoneUser>> findByPhone(String phone) async => [];
   @override Future<void> publishNostrNpub(String npub) async {}

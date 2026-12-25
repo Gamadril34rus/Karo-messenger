@@ -49,6 +49,23 @@ class NotificationService {
   bool _pushEnabled = true;
   bool _initialized = false;
 
+  /// Выбранная мелодия звонка (ключ из [callSounds]).
+  /// Хранится в secure storage, применяется при входящем звонке.
+  String _callSoundKey = 'charo_call';
+
+  /// Доступные мелодии звонка: ключ (файл из assets/sounds без
+  /// расширения) → человекочитаемое название. Все файлы лежат
+  /// в репозитории (assets/sounds), ничего не скачивается.
+  static const Map<String, String> callSounds = {
+    'charo_call': 'ЧАРО — звонок',
+    'charo_message': 'ЧАРО — сообщение',
+    'charo_send': 'ЧАРО — отправка',
+    'charo_online': 'ЧАРО — онлайн',
+    'charo_system': 'ЧАРО — система',
+  };
+
+  String get callSoundKey => _callSoundKey;
+
   final _soundStateController = StreamController<bool>.broadcast();
   Stream<bool> get soundStateStream => _soundStateController.stream;
 
@@ -65,6 +82,11 @@ class NotificationService {
 
       final storedPush = await _secureStorage.read(key: 'push_enabled');
       _pushEnabled = storedPush != 'false';
+
+      final storedCallSound = await _secureStorage.read(key: 'call_sound');
+      if (storedCallSound != null && callSounds.containsKey(storedCallSound)) {
+        _callSoundKey = storedCallSound;
+      }
 
     // Initialize flutter_local_notifications
     const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
@@ -112,6 +134,28 @@ class NotificationService {
     _pushEnabled = enabled;
     await _secureStorage.write(key: 'push_enabled', value: enabled.toString());
     logger.d('🔔 Push ${enabled ? 'enabled' : 'disabled'}');
+  }
+
+  /// Смена мелодии звонка (ключ из [callSounds]) + мгновенное
+  /// прослушивание, чтобы выбор в настройках был настоящим.
+  Future<void> setCallSound(String key) async {
+    if (!callSounds.containsKey(key)) return;
+    _callSoundKey = key;
+    await _secureStorage.write(key: 'call_sound', value: key);
+    logger.d('🔔 Call sound set to $key');
+    // Превью: играл выбранный звук сразу после выбора
+    await playPreview(key);
+  }
+
+  /// Прослушивание мелодии без привязки к «звук включён» — это
+  /// осознанное действие пользователя в настройках.
+  Future<void> playPreview(String key) async {
+    try {
+      await _audio?.stop();
+      await _audio?.play(AssetSource('sounds/$key.wav'));
+    } catch (e) {
+      logger.w('Failed to preview sound $key: $e');
+    }
   }
 
   // ─── Push Notifications ──────────────────────────────────────────
@@ -266,8 +310,9 @@ class NotificationService {
     try {
       await _audio?.setVolume(1.0);
       await _audio?.setReleaseMode(ReleaseMode.loop);
-      await _audio?.play(AssetSource('sounds/charo_call.wav'));
-      logger.d('🔔 Charo call sound playing (loop)');
+      // Выбранная в настройках мелодия (по умолчанию — charo_call)
+      await _audio?.play(AssetSource('sounds/$_callSoundKey.wav'));
+      logger.d('🔔 Charo call sound playing (loop, $_callSoundKey)');
     } catch (e) {
       logger.e('Failed to play call sound: $e');
     }

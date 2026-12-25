@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/audio/notification_service.dart';
 import '../../../../core/domain/charo_repository.dart';
 import '../../../../core/utils/logger.dart';
 import '../../../../shared/widgets/charo_widgets.dart';
@@ -25,6 +26,11 @@ class _SettingsNotificationsScreenState
   bool _previewEnabled = true;
   bool _groupMentions = true;
   String _ringtone = 'По умолчанию';
+
+  /// Ключ выбранной мелодии (файл из assets/sounds, см.
+  /// NotificationService.callSounds). Сохраняется локально и
+  /// применяется при входящем звонке.
+  String _callSoundKey = 'charo_call';
   String _quietHoursStart = '23:00';
   String _quietHoursEnd = '07:00';
   bool _quietHoursEnabled = false;
@@ -62,6 +68,9 @@ class _SettingsNotificationsScreenState
             push['groupMentions'] as bool? ??
             push['group_mentions'] as bool? ??
             true;
+        // Мелодия звонка — локальная настройка (NotificationService),
+        // не серверная: берём текущую из сервиса
+        _callSoundKey = NotificationService.instance.callSoundKey;
         _isLoading = false;
       });
     } catch (e) {
@@ -146,7 +155,8 @@ class _SettingsNotificationsScreenState
                 icon: Icons.music_note_outlined,
                 iconColor: const Color(0xFFF59E0B),
                 title: 'Мелодия звонка',
-                subtitle: _ringtone,
+                subtitle: NotificationService.callSounds[_callSoundKey] ??
+                    _ringtone,
                 onTap: () => _pickRingtone(),
               ),
             ],
@@ -214,41 +224,87 @@ class _SettingsNotificationsScreenState
     );
   }
 
+  /// Выбор мелодии звонка: настоящие звуки ЧАРО из assets/sounds.
+  /// Каждый вариант можно прослушать до выбора (иконка ▶), выбор
+  /// применяется сразу и играет как превью — как в привычных мессенджерах.
   void _pickRingtone() {
-    final ringtones = ['По умолчанию', 'Мелодия 1', 'Мелодия 2', 'Без звука'];
+    final sounds = NotificationService.callSounds;
+    String? playingKey;
     showModalBottomSheet(
       context: context,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Мелодия звонка',
-                style: context.typography.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+      isScrollControlled: true,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          Widget row(String key, String title) => CharoTile(
+                icon: playingKey == key
+                    ? Icons.graphic_eq
+                    : Icons.play_circle_outline,
+                iconColor: const Color(0xFFF59E0B),
+                title: title,
+                trailing: _callSoundKey == key
+                    ? Icon(Icons.check_circle, color: ctx.colors.primary)
+                    : null,
+                onTap: () {
+                  // Прослушивание — не выход из шторки: жмём ▶, слушаем,
+                  // выбираем отдельной кнопкой «Выбрать» или сразу тапом
+                  setSheetState(() => playingKey = key);
+                  NotificationService.instance.playPreview(key);
+                },
+              );
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Мелодия звонка',
+                    style: ctx.typography.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (final e in sounds.entries) row(e.key, e.value),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  // Тап по строке = прослушать; кнопка фиксирует выбор
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      icon: const Icon(Icons.check),
+                      label: const Text(
+                        'Выбрать прослушанную',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      onPressed: playingKey == null
+                          ? null
+                          : () async {
+                              final key = playingKey!;
+                              await NotificationService.instance
+                                  .setCallSound(key);
+                              if (!mounted) return;
+                              setState(() => _callSoundKey = key);
+                              Navigator.pop(ctx);
+                            },
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 12),
-              ...ringtones.map(
-                (r) => CharoTile(
-                  title: r,
-                  trailing: _ringtone == r
-                      ? Icon(Icons.check_circle, color: context.colors.primary)
-                      : null,
-                  onTap: () {
-                    _onChanged(() => _ringtone = r);
-                    Navigator.pop(ctx);
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }

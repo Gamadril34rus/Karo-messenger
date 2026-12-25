@@ -143,6 +143,13 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
   /// Живёт между открытиями экрана: второй заход мгновенный.
   static final Map<String, PhoneUser> _directoryCache = {};
 
+  /// Последний удачный список контактов — переживает закрытие экрана
+  /// (блок создаётся заново на каждый заход). Без этого при медленном
+  /// сервере — холодный старт хостинга занимает десятки секунд —
+  /// новый экземпляр блока показывал «Контактов пока нет», и список
+  /// «пропадал» до ручного нажатия «Обновить».
+  static List<ContactItem> _lastContacts = const [];
+
   ContactsBloc({required CharoRepository repository, db.AppDatabase? localDb})
     : _repository = repository,
       _localDb = localDb ?? db.AppDatabase(),
@@ -169,10 +176,17 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
     ContactsLoadRequested event,
     Emitter<ContactsState> emit,
   ) async {
-    emit(ContactsLoading());
+    // Спиннер — только когда показывать нечего (первое открытие).
+    // При повторных заходах список не мигает: сразу виден прошлый
+    // результат, поверх тихо догружается свежий.
+    final hasSomething = _lastContacts.isNotEmpty ||
+        _phoneBookLoaded ||
+        _phoneBook.isNotEmpty;
+    if (!hasSomething) emit(ContactsLoading());
 
-    // 1. Локальные контакты (добавленные по ЧАРО-ID/QR) — сразу,
-    //    чтобы список был виден даже без сети.
+    // 1. Локальные контакты (добавленные по ЧАРО-ID/QR) + прошлый
+    //    удачный список — сразу, чтобы список был виден даже без сети
+    //    и пока сервер отвечает (холодный старт хостинга — до минуты).
     List<ContactItem> local = const [];
     try {
       final cachedContacts = await _localDb.getAllContacts();
@@ -180,16 +194,20 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
     } catch (e) {
       logger.w('Contacts local cache load failed: $e');
     }
-    emit(_loaded(local));
+    final base = _mergeContacts(_lastContacts, local);
+    emit(_loaded(base));
 
     // 2. Контакты с сервера (включая добавленные синхронизацией книги)
     //    поверх локальных — у них есть username, аватар и «онлайн».
+    //    При сбое сети список НЕ очищается: остаётся то, что уже есть
+    //    (прошлый удачный + локальные) — как в привычных мессенджерах.
     try {
       final server = await _repository.getContacts();
       final merged = _mergeContacts(server, local);
+      _lastContacts = merged;
       emit(_loaded(merged));
     } catch (e) {
-      // Сервер недоступен — остаёмся на локальном списке.
+      // Сервер недоступен — показываем то, что уже есть.
       logger.w('Contacts server load failed (offline?): $e');
     }
   }
@@ -478,9 +496,11 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
     try {
       server = await _repository.getContacts();
     } catch (_) {}
+    final merged = _mergeContacts(server, local);
+    _lastContacts = merged;
     emit(
       current.copyWith(
-        contacts: _mergeContacts(server, local),
+        contacts: merged,
         phoneBookLoaded: true,
       ),
     );
@@ -588,11 +608,13 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
 
     final current = state;
     if (current is ContactsLoaded) {
+      final remaining = current.contacts
+          .where((c) => c.userId != event.userId)
+          .toList();
+      _lastContacts = remaining;
       emit(
         current.copyWith(
-          contacts: current.contacts
-              .where((c) => c.userId != event.userId)
-              .toList(),
+          contacts: remaining,
         ),
       );
     }
