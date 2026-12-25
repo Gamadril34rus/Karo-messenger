@@ -203,7 +203,9 @@ if '.IconDynamic' not in m:
         for key, icon in ICON_ALIASES.items()
     )
     m = m.replace('</application>', aliases + '    </application>', 1)
-    print(f'patched AndroidManifest.xml (activity-alias для {len(ICON_ALIASES)} иконок)')
+    # print ASCII-only: на Windows-раннере консоль cp1252, кириллица в
+    # stdout падает с UnicodeEncodeError
+    print(f'patched AndroidManifest.xml (activity-alias x{len(ICON_ALIASES)})')
 manifest.write_text(m, **UTF8)
 
 # ── 2b. Android: иконки лончера ЧАРО (все плотности + adaptive) ──────────
