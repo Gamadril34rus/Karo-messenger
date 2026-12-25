@@ -366,6 +366,10 @@ class ChatListBloc extends Bloc<ChatListEvent, ChatListState> {
               isArchived: chat.isArchived,
             );
             add(ChatListChatUpdated(chat: updated));
+          } else {
+            // Первое сообщение из чата, которого нет в списке (новый
+            // собеседник) — раньше чат не появлялся до перезапуска.
+            add(ChatListLoadRequested());
           }
         }
         break;

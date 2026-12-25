@@ -4,8 +4,9 @@
 /// Необходимы для работы звонков за NAT/firewall.
 
 class WebRTCConfig {
-  /// Google STUN серверы (бесплатные, для базовой работы)
+  /// STUN серверы: Google + Cloudflare (базовое определение адреса)
   static const List<Map<String, dynamic>> defaultIceServers = [
+    {'urls': 'stun:stun.cloudflare.com:3478'},
     {'urls': 'stun:stun.l.google.com:19302'},
     {'urls': 'stun:stun1.l.google.com:19302'},
     {'urls': 'stun:stun2.l.google.com:19302'},
@@ -13,17 +14,41 @@ class WebRTCConfig {
     {'urls': 'stun:stun4.l.google.com:19302'},
   ];
 
-  /// TURN серверы (требуют настройки для production)
-  /// Без TURN — звонки не работают за симметричным NAT.
-  /// Для production необходимо:
-  /// - Установить coturn или использовать коммерческий TURN сервис
-  /// - Настроить credentials
+  /// TURN серверы — без них звонки НЕ работают за симметричным NAT
+  /// (почти все мобильные сети). Используем публичный Open Relay
+  /// Project (Metered): открытые креды, TCP/TLS-транспорт на 443
+  /// порту проходит даже через строгие файрволы. Своей инсталляции
+  /// coturn у проекта нет — turn.charo.chat из старых версий не
+  /// существовал (NXDOMAIN).
+  static const List<Map<String, dynamic>> _turnServers = [
+    {
+      'urls': [
+        'turn:openrelay.metered.ca:80',
+        'turn:openrelay.metered.ca:443',
+        'turn:openrelay.metered.ca:443?transport=tcp',
+      ],
+      'username': 'openrelayproject',
+      'credential': 'openrelayproject',
+    },
+    {
+      'urls': [
+        'turn:openrelay.metered.ca:443?transport=tcp',
+        'turns:openrelay.metered.ca:443?transport=tcp',
+      ],
+      'username': 'openrelayproject',
+      'credential': 'openrelayproject',
+    },
+  ];
+
+  /// Полный набор ICE-серверов: STUN + TURN.
+  /// Свои серверы задаются через --dart-define (TURN_URL и т.д.)
+  /// и добавляются поверх.
   static List<Map<String, dynamic>> get productionIceServers {
     final servers = <Map<String, dynamic>>[
       ...defaultIceServers,
+      ..._turnServers,
     ];
 
-    // TURN серверы — заполнить перед production
     const turnUrl = String.fromEnvironment('TURN_URL');
     const turnUsername = String.fromEnvironment('TURN_USERNAME');
     const turnCredential = String.fromEnvironment('TURN_CREDENTIAL');

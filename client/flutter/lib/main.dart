@@ -474,7 +474,9 @@ Future<void> _setupDependencies(
   // исходящие в переписке с ним помечаются read («зелёные галочки»).
   NostrService.instance.readReceipts.listen((npub) async {
     try {
-      await sl<AppDatabase>().markOutgoingRead('nostr:$npub');
+      // Помечаем только СВОИ исходящие (senderId = 'me' — так их
+      // пишет saveMessage): сообщения адресата не трогаем.
+      await sl<AppDatabase>().markOutgoingRead('nostr:$npub', senderId: 'me');
       logger.i('Nostr: прочитано собеседником ${npub.substring(0, 10)}…');
     } catch (e) {
       logger.e('Nostr read receipt: $e');

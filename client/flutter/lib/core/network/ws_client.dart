@@ -38,6 +38,14 @@ class WsClient {
   final _messageController = StreamController<WsEvent>.broadcast();
   final _connectionController = StreamController<WsConnectionState>.broadcast();
 
+  /// Буфер последних WebRTC-сигналов звонка (offer/answer/ice) —
+  /// «почтовый ящик» на случай, когда событие пришло ДО открытия
+  /// экрана звонка: broadcast-стрим прошлое не воспроизводит, и
+  /// оффер звонившего терялся, если принимающий ещё не нажал
+  /// «Принять». Экран звонка при старте забирает буфер целиком.
+  /// Ключ — callId, значение — список событий по порядку прихода.
+  final Map<String, List<WsEvent>> _callSignalBuffer = {};
+
   Timer? _heartbeatTimer;
   Timer? _reconnectTimer;
   Timer? _wsProbeTimer;
@@ -161,10 +169,35 @@ class WsClient {
       final json = jsonDecode(raw as String) as Map<String, dynamic>;
       final event = WsEvent.fromJson(json);
       logger.d('WS ← ${event.type}');
+
+      // Сигналы звонка дублируем в буфер: экран активного звонка
+      // мог ещё не подписаться (принимающий жмёт «Принять», а оффер
+      // уже прилетел) — тогда событие достанется из буфера.
+      if (event.type.startsWith('call.')) {
+        final callId = event.data['callId'];
+        if (callId is String && callId.isNotEmpty) {
+          final list = _callSignalBuffer.putIfAbsent(callId, () => []);
+          list.add(event);
+          // Буфер растёт только за время жизни звонка; старые звонки
+          // подчищаем при новых (ключей немного).
+          if (_callSignalBuffer.length > 8) {
+            _callSignalBuffer.remove(_callSignalBuffer.keys.first);
+          }
+        }
+      }
+
       _messageController.add(event);
     } catch (e) {
       logger.e('WS: Ошибка парсинга сообщения: $e');
     }
+  }
+
+  /// Сигналы звонка, накопленные ДО подписки экрана (гонка оффера).
+  /// Вызывать один раз при открытии экрана звонка; после выдачи
+  /// буфер очищается, дальше события идут живым стримом.
+  List<WsEvent> drainCallSignals(String callId) {
+    final list = _callSignalBuffer.remove(callId);
+    return list ?? const [];
   }
 
   // ─── Неудача WS → fallback на long-polling ─────────────────────
@@ -196,7 +229,19 @@ class WsClient {
       _transport = WsTransport.longPoll;
 
       lp.events.listen((event) {
-        if (!_isDisposed) _messageController.add(event);
+        if (_isDisposed) return;
+        // Long-poll тоже буферизует сигналы звонка (как и WS):
+        // транспорт не должен влиять на гонку оффера.
+        if (event.type.startsWith('call.')) {
+          final callId = event.data['callId'];
+          if (callId is String && callId.isNotEmpty) {
+            _callSignalBuffer.putIfAbsent(callId, () => []).add(event);
+            if (_callSignalBuffer.length > 8) {
+              _callSignalBuffer.remove(_callSignalBuffer.keys.first);
+            }
+          }
+        }
+        _messageController.add(event);
       });
 
       await lp.start();

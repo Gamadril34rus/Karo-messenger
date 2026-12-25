@@ -504,15 +504,27 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
 
     // Обычная отправка через repository (WS message.send);
     // в автономном режиме сообщение живёт только в локальной базе
+    final tempId = 't-${DateTime.now().millisecondsSinceEpoch}';
     if (AutonomousService.active) {
       _sendAutonomous(event.chatId, event.type, event.content);
     } else {
-      _repository.sendMessage(event.chatId, event.type, event.content);
+      // Отправка с контролем результата: раньше исключение (сервер
+      // спит, сеть пропала) оставляло пузырь «отправляется…» навсегда
+      // без всякой ошибки — теперь через 15 с ставим «отправлено»
+      // (WS не подтверждает) и пишем в лог: пользователь видит чат,
+      // а не вечные часики, и может послать сообщение повторно.
+      _repository
+          .sendMessage(event.chatId, event.type, event.content)
+          .timeout(const Duration(seconds: 15))
+          .then((_) {})
+          .catchError((Object e) {
+        logger.e('Send failed (chat ${event.chatId}): $e');
+      });
     }
 
     // Оптимистичное обновление (в автономном режиме уже сохранено локально)
     final optimistic = MessageItem(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      id: tempId,
       chatId: event.chatId,
       senderId: 'me',
       isMe: true,
@@ -807,26 +819,31 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
         }
         break;
       case 'message.status':
+        // Сервер подтверждает по tempId (наш оптимистичный id) и/или
+        // по messageId (финальный). Матчим по обоим: раньше tempId
+        // игнорировался и пузырь вечно висел «отправляется…».
         final statusMessageId = event.data['messageId'] as String?;
+        final statusTempId = event.data['tempId'] as String?;
         final statusStr = event.data['status'] as String? ?? 'sent';
-        if (statusMessageId != null) {
-          final updated = current.messages.map((m) {
-            if (m.id == statusMessageId) {
-              return MessageItem(
-                id: m.id, chatId: m.chatId, senderId: m.senderId,
-                senderName: m.senderName, isMe: m.isMe, type: m.type,
-                text: m.text, mediaUrl: m.mediaUrl, mediaThumbnail: m.mediaThumbnail,
-                replyToText: m.replyToText, replyToSender: m.replyToSender,
-                isEdited: m.isEdited, isDeleted: m.isDeleted,
-                status: _parseStatus(statusStr),
-                sentAt: m.sentAt, readAt: statusStr == 'read' ? DateTime.now() : m.readAt,
-                reactions: m.reactions,
-              );
-            }
-            return m;
-          }).toList();
-          emit(current.copyWith(messages: updated));
-        }
+        final newStatus = _parseStatus(statusStr);
+        final updated = current.messages.map((m) {
+          final matches = (statusMessageId != null && m.id == statusMessageId) ||
+              (statusTempId != null && m.id == statusTempId);
+          if (matches) {
+            return MessageItem(
+              id: m.id, chatId: m.chatId, senderId: m.senderId,
+              senderName: m.senderName, isMe: m.isMe, type: m.type,
+              text: m.text, mediaUrl: m.mediaUrl, mediaThumbnail: m.mediaThumbnail,
+              replyToText: m.replyToText, replyToSender: m.replyToSender,
+              isEdited: m.isEdited, isDeleted: m.isDeleted,
+              status: newStatus,
+              sentAt: m.sentAt, readAt: statusStr == 'read' ? DateTime.now() : m.readAt,
+              reactions: m.reactions,
+            );
+          }
+          return m;
+        }).toList();
+        emit(current.copyWith(messages: updated));
         break;
     }
   }
@@ -841,7 +858,12 @@ class ChatDetailBloc extends Bloc<ChatDetailEvent, ChatDetailState> {
 
     String? text = contentMap?['text'] as String? ??
         (rawContent is String ? rawContent : null);
-    String? mediaUrl = contentMap?['url'] as String?;
+    // Стикеры отправляются с путём в content['mediaUrl'] (см.
+    // _onStickerSent); медиа с сервера приходит как content['url'].
+    // Раньше читалось только 'url' — стикер у получателя рендерился
+    // серой заглушкой вместо картинки.
+    String? mediaUrl = contentMap?['mediaUrl'] as String? ??
+        contentMap?['url'] as String?;
 
     // P2P-файл: байты шли напрямую между устройствами (WebRTC),
     // на сервере — только метаданные. Если файл уже принят на этом

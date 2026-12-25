@@ -66,16 +66,37 @@ class _ActiveCallScreenState extends State<ActiveCallScreen> {
   bool _isRinging = true;
   Duration _callDuration = Duration.zero;
   Timer? _callTimer;
+
+  /// «Не соединилось»: Disconnected (обрыв сети) — даём ICE 10 с на
+  /// восстановление; и «никто не взял трубку» — 45 с гудков.
+  Timer? _noMediaTimer;
   StreamSubscription? _wsSubscription;
 
-  // ─── ICE servers (TURN/STUN) ─────────────────────────────────────
+  // ─── ICE servers (STUN/TURN) ─────────────────────────────────────
+  // STUN: Cloudflare (проверен DoH) + Google — для прямых соединений.
+  // TURN: публичный Open Relay Project (Metered) — relay-обход NAT,
+  // без которого звонки на мобильных сетях не пробиваются
+  // (turn.charo.chat из старых версий НЕ существует — NXDOMAIN).
   static const _iceServers = [
+    {'urls': 'stun:stun.cloudflare.com:3478'},
     {'urls': 'stun:stun.l.google.com:19302'},
     {'urls': 'stun:stun1.l.google.com:19302'},
     {
-      'urls': 'turn:turn.charo.chat:3478',
-      'username': 'charo',
-      'credential': 'charo-turn-secret',
+      'urls': [
+        'turn:openrelay.metered.ca:80',
+        'turn:openrelay.metered.ca:443',
+        'turn:openrelay.metered.ca:443?transport=tcp',
+      ],
+      'username': 'openrelayproject',
+      'credential': 'openrelayproject',
+    },
+    {
+      'urls': [
+        'turn:openrelay.metered.ca:443?transport=tcp',
+        'turns:openrelay.metered.ca:443?transport=tcp',
+      ],
+      'username': 'openrelayproject',
+      'credential': 'openrelayproject',
     },
   ];
 
@@ -89,11 +110,16 @@ class _ActiveCallScreenState extends State<ActiveCallScreen> {
     if (widget.isOutgoing) {
       NotificationService.instance.playCallSound();
     }
+
+    // Никто не взял трубку: 45 с гудков — и звонок завершается сам
+    // (раньше висел вечно, если собеседник не отвечал).
+    _noMediaTimer = Timer(const Duration(seconds: 45), _endCall);
   }
 
   @override
   void dispose() {
     _callTimer?.cancel();
+    _noMediaTimer?.cancel();
     _wsSubscription?.cancel();
     _dataChannel?.dispose();
     _qualityManager?.dispose();
@@ -189,6 +215,7 @@ class _ActiveCallScreenState extends State<ActiveCallScreen> {
       logger.i('📞 Connection state: $state');
       switch (state) {
         case RTCPeerConnectionState.RTCPeerConnectionStateConnected:
+          _noMediaTimer?.cancel();
           setState(() {
             _isConnected = true;
             _isRinging = false;
@@ -198,11 +225,19 @@ class _ActiveCallScreenState extends State<ActiveCallScreen> {
           HapticService.instance.medium();
           break;
         case RTCPeerConnectionState.RTCPeerConnectionStateDisconnected:
+          // Кратковременный обрыв (switch wifi↔LTE) — ICE может
+          // восстановиться сам; обрываем звонок не сразу.
+          _noMediaTimer ??= Timer(const Duration(seconds: 10), _endCall);
+          break;
         case RTCPeerConnectionState.RTCPeerConnectionStateFailed:
         case RTCPeerConnectionState.RTCPeerConnectionStateClosed:
+          _endCall();
+          break;
+        // New / Connecting — НОРМАЛЬНЫЕ фазы установления звонка.
+        // Раньше здесь стоял _endCall() и звонок умирал, не начавшись —
+        // «звонки не работают».
         case RTCPeerConnectionState.RTCPeerConnectionStateNew:
         case RTCPeerConnectionState.RTCPeerConnectionStateConnecting:
-          _endCall();
           break;
       }
     };
@@ -225,9 +260,18 @@ class _ActiveCallScreenState extends State<ActiveCallScreen> {
         _handleCallSignal(event);
       }
     });
+
+    // Гонка оффера: сигналы (offer/ice), пришедшие ДО открытия этого
+    // экрана, терялись в broadcast-стриме — звонок висел без соединения.
+    // Забираем накопленный буфер и обрабатываем как свежие.
+    for (final buffered in GetIt.instance<WsClient>().drainCallSignals(widget.callId)) {
+      if (buffered.data['callId'] == widget.callId) {
+        _handleCallSignal(buffered);
+      }
+    }
   }
 
-  void _handleCallSignal(WsEvent event) {
+  Future<void> _handleCallSignal(WsEvent event) async {
     final signalType = event.type.replaceFirst('call.', '');
     final data = event.data['data'] as Map<String, dynamic>? ?? event.data;
 
@@ -238,22 +282,24 @@ class _ActiveCallScreenState extends State<ActiveCallScreen> {
           data['sdpMid'] as String?,
           data['sdpMLineIndex'] as int?,
         );
-        _peerConnection?.addCandidate(candidate);
+        await _peerConnection?.addCandidate(candidate);
         logger.d('📞 Remote ICE candidate added');
         break;
       case 'offer':
         final sdp = data['sdp'] as String?;
         if (sdp != null) {
-          _peerConnection?.setRemoteDescription(
+          // await обязателен: без него answer улетал раньше, чем
+          // установлено remote description, — звонок не соединялся.
+          await _peerConnection?.setRemoteDescription(
             RTCSessionDescription(sdp, 'offer'),
           );
-          _createAnswer();
+          await _createAnswer();
         }
         break;
       case 'answer':
         final sdp = data['sdp'] as String?;
         if (sdp != null) {
-          _peerConnection?.setRemoteDescription(
+          await _peerConnection?.setRemoteDescription(
             RTCSessionDescription(sdp, 'answer'),
           );
         }
@@ -368,6 +414,8 @@ class _ActiveCallScreenState extends State<ActiveCallScreen> {
     HapticService.instance.heavy();
     NotificationService.instance.stopCallSound();
     _callTimer?.cancel();
+    _noMediaTimer?.cancel();
+    _noMediaTimer = null;
 
     // Локальная история: фиксируем результат звонка. Не соединилось —
     // «пропущенный» (для исходящего это «без ответа»), соединилось —

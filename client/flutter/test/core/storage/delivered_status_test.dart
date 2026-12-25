@@ -1,6 +1,7 @@
 // © 2024-2026 Бутаев Алексей Юрьевич. All rights reserved. PROPRIETARY AND CONFIDENTIAL.
 // Тест механизма «две галочки»: ответ адресата в nostr-чате помечает
 // мои исходящие со статусом sent как delivered.
+import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -12,7 +13,7 @@ void main() {
 
   setUp(() {
     database = db.AppDatabase.forTesting(
-      DatabaseConnection(NativeDatabase.createInMemory()),
+      DatabaseConnection(NativeDatabase.memory()),
     );
   });
 
@@ -103,7 +104,7 @@ void main() {
         content: 'ответ',
         markPeerDelivered: true);
     // адресат открыл чат — пришёл read receipt
-    await database.markOutgoingRead(chatId);
+    await database.markOutgoingRead(chatId, senderId: 'me');
 
     final messages = await database.getMessages(chatId);
     final mine = messages.firstWhere((m) => m.senderId == 'me');

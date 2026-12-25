@@ -118,11 +118,16 @@ class AppDatabase extends _$AppDatabase {
 
   /// Прочитано (read receipt от адресата): мои исходящие со статусом
   /// sent/delivered → read («две зелёные галочки»). Отправитель видит
-  /// подтверждение, что собеседник открыл чат.
-  Future<void> markOutgoingRead(String chatId) =>
+  /// подтверждение, что собеседник открыл чат. Только СВОИ исходящие:
+  /// сообщения самого адресата «read» не помечаются (это его статусы
+  /// доставки, не наши).
+  Future<void> markOutgoingRead(String chatId, {String? senderId}) =>
       (update(localMessages)
             ..where((t) => t.chatId.equals(chatId) &
-                t.status.isIn(['sent', 'delivered'])))
+                t.status.isIn(['sent', 'delivered']) &
+                (senderId == null
+                    ? const Constant(true)
+                    : t.senderId.equals(senderId))))
           .write(const LocalMessagesCompanion(
         status: Value('read'),
       ));

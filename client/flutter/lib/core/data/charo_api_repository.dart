@@ -258,19 +258,53 @@ class CharoApiRepository implements CharoRepository {
 
   @override
   Future<MessageItem> sendMessage(String chatId, String type, dynamic content) async {
-    _wsClient.send('message.send', {
-      'chatId': chatId,
-      'type': type,
-      'content': content,
-    });
+    // Контент на сервере — объект {text|url|...}, а придет сюда может
+    // и строкой (UI шлёт текст) — приводим к единому формату.
+    final Map<String, dynamic> contentMap;
+    if (content is Map<String, dynamic>) {
+      contentMap = content;
+    } else {
+      contentMap = {'text': content?.toString() ?? ''};
+    }
+
+    final tempId = 't-${DateTime.now().millisecondsSinceEpoch}';
+
+    // Типизированная отправка: работает и на WS, и на long-poll
+    // (нетипизированный send() в long-poll режиме МОЛЧА выбрасывал
+    // сообщение — «сообщения не доходили»).
+    // Если WS не подключен (холодный старт сервера, реконнект) —
+    // уходим на REST long-poll эндпоинт напрямую.
+    if (_wsClient.isConnected) {
+      _wsClient.sendMessage(
+        chatId: chatId,
+        type: type,
+        content: contentMap,
+        tempId: tempId,
+      );
+    } else {
+      // REST — надёжный путь: Dio сам бросает исключение при сбое,
+      // в отличие от тихого проглатывания в send().
+      try {
+        await _apiClient.post('/api/v1/sync/send', data: {
+          'chatId': chatId,
+          'type': type,
+          'content': contentMap,
+          'tempId': tempId,
+        });
+      } catch (e) {
+        logger.e('sendMessage REST fallback failed: $e');
+        rethrow;
+      }
+    }
+
     return MessageItem(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      id: tempId,
       chatId: chatId,
       senderId: '',
       senderName: null,
       isMe: true,
       type: type,
-      text: content?.toString(),
+      text: contentMap['text'] as String?,
       sentAt: DateTime.now(),
     );
   }

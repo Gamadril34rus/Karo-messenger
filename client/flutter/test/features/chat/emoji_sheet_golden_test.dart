@@ -32,15 +32,17 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 4));
   }
 
-  testWidgets('эмодзи: 2 главные вкладки + 12 групп', (tester) async {
+  testWidgets('эмодзи: 3 главные вкладки + 12 групп', (tester) async {
     await pumpSheet(tester);
 
     expect(find.text('Эмодзи'), findsOneWidget);
     expect(find.text('Стикеры'), findsOneWidget);
+    expect(find.text('Анимированные'), findsOneWidget);
 
-    // Внешняя вкладка панели (2) + вкладки групп эмодзи (12).
+    // Внешние вкладки панели (3: Эмодзи/Стикеры/Анимированные) +
+    // вкладки групп эмодзи (12).
     // Страничка «Стикеры» ещё не построена, её набор вкладок не считается.
-    expect(find.byType(Tab), findsNWidgets(14));
+    expect(find.byType(Tab), findsNWidgets(15));
   });
 
   testWidgets('стикеры: 19 наборов, только картинки без служебных json',
