@@ -169,6 +169,15 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
     phoneBookLookupInProgress: _lookupInProgress,
   );
 
+  /// ВАЖНО: emit строится от ЖИВОГО state, а не от снимка, сделанного
+  /// в начале обработчика. ContactsLoadRequested и PhoneBookRequested
+  /// летят пачкой из initState экрана и выполняются параллельно:
+  /// обработчик книги, державший устаревший снимок, перезатирал уже
+  /// загруженный список контактов пустым — контакты «пропадали».
+  ContactsLoaded _now() => state is ContactsLoaded
+      ? state as ContactsLoaded
+      : _loaded(const []);
+
   /// Локальные контакты (офлайн-резерв) + контакты с сервера.
   /// Как в привычных мессенджерах: контакт, добавленный при синхро-
   /// низации телефонной книги, появляется в списке у всех источников.
@@ -242,10 +251,6 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
     PhoneBookRequested event,
     Emitter<ContactsState> emit,
   ) async {
-    final current = state is ContactsLoaded
-        ? state as ContactsLoaded
-        : _loaded(const []);
-
     void save({
       List<ContactItem>? contacts,
       List<PhoneBookEntry>? phoneBook,
@@ -254,11 +259,14 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
       bool? lookupInProgress,
     }) {
       _phoneBook = phoneBook ?? _phoneBook;
-      _phoneBookError = phoneBookError;
+      // null не должен затирать прежнюю ошибку: copyWith(phoneBookError: …)
+      // здесь используется как «установить значение», поэтому отличаем
+      // «сбросить ошибку» (пустая строка) от «не трогать» (null).
+      if (phoneBookError != null) _phoneBookError = phoneBookError;
       _phoneBookLoaded = phoneBookLoaded ?? _phoneBookLoaded;
       _lookupInProgress = lookupInProgress ?? _lookupInProgress;
       emit(
-        current.copyWith(
+        _now().copyWith(
           contacts: contacts,
           phoneBook: _phoneBook,
           phoneBookError: _phoneBookError,
@@ -280,7 +288,10 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
     }
 
     try {
-      // Запрашиваем доступ к контактам, если его ещё нет
+      // Запрашиваем доступ к контактам, если его ещё нет. Запрос
+      // повторяется при каждом заходе на экран: если пользователь
+      // отказал случайно — следующее открытие (или «Обновить» в
+      // меню) снова покажет системный диалог.
       try {
         final status = await FlutterContacts.permissions.request(
           PermissionType.read,
@@ -291,7 +302,9 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
         if (!ok) {
           save(
             phoneBookError:
-                'Нет доступа к контактам: разрешите его в настройках устройства',
+                'Нет доступа к контактам. Нажмите «Обновить» в меню ⋮ — '
+                'появится запрос доступа. Или разрешите доступ в настройках '
+                'устройства',
           );
           return;
         }
@@ -326,9 +339,9 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
       save(
         phoneBook: initial,
         phoneBookLoaded: true,
-        phoneBookError: entries.isEmpty
-            ? 'В телефонной книге нет номеров'
-            : null,
+        // Пустая строка = «сбросить прежнюю ошибку» (см. save): книга
+        // успешно прочитана, старое «нет доступа» больше неактуально.
+        phoneBookError: entries.isEmpty ? 'В телефонной книге нет номеров' : '',
       );
 
       if (entries.isEmpty) return;
@@ -350,7 +363,7 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
         );
 
         // Обновляем основной список: совпавшие уже в контактах.
-        await _reloadContacts(emit, current);
+        await _reloadContacts(emit);
 
         final matched = await _repository.lookupPhones(rawPhones);
         final byPhone = <String, PhoneUser>{};
@@ -372,7 +385,7 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
         _phoneBook = withUsers;
         _lookupInProgress = false;
         emit(
-          current.copyWith(
+          _now().copyWith(
             phoneBook: withUsers,
             phoneBookLoaded: true,
             phoneBookLookupInProgress: false,
@@ -461,7 +474,7 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
       }
 
       emit(
-        current.copyWith(
+        _now().copyWith(
           contacts: refreshed,
           phoneBook: withUsers,
           phoneBookLoaded: true,
@@ -471,9 +484,11 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
     } catch (e) {
       _lookupInProgress = false;
       _phoneBookError =
-          'Нет доступа к контактам: разрешите его в настройках устройства';
+          'Нет доступа к контактам. Нажмите «Обновить» в меню ⋮ — '
+          'появится запрос доступа. Или разрешите доступ в настройках '
+          'устройства';
       emit(
-        current.copyWith(
+        _now().copyWith(
           phoneBookError: _phoneBookError,
           phoneBookLookupInProgress: false,
         ),
@@ -483,10 +498,7 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
 
   /// Перечитывает контакты (сервер + локальные) и обновляет список,
   /// не трогая секции телефонной книги.
-  Future<void> _reloadContacts(
-    Emitter<ContactsState> emit,
-    ContactsLoaded current,
-  ) async {
+  Future<void> _reloadContacts(Emitter<ContactsState> emit) async {
     List<ContactItem> local = const [];
     try {
       final cached = await _localDb.getAllContacts();
@@ -499,7 +511,7 @@ class ContactsBloc extends Bloc<ContactsEvent, ContactsState> {
     final merged = _mergeContacts(server, local);
     _lastContacts = merged;
     emit(
-      current.copyWith(
+      _now().copyWith(
         contacts: merged,
         phoneBookLoaded: true,
       ),

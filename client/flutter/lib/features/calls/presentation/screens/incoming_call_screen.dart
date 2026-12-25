@@ -9,6 +9,8 @@ import '../../../../core/haptic/haptic_service.dart';
 import '../../../../core/audio/notification_service.dart';
 import '../../../../core/network/ws_client.dart';
 import '../../../../core/utils/logger.dart';
+import '../../data/call_history_service.dart';
+import '../../data/call_item.dart';
 
 /// Экран входящего звонка — Accept/Reject
 /// Появляется при получении WS события call.incoming
@@ -57,7 +59,17 @@ class _IncomingCallScreenState extends State<IncomingCallScreen>
 
     // Auto-dismiss after 30 seconds if not answered
     _ringTimeout = Timer(const Duration(seconds: 30), () {
-      _rejectCall();
+      // Пропущенный по таймауту — тоже в историю звонков.
+      CallHistoryService.record(CallItem(
+        id: widget.callId,
+        name: widget.callerName,
+        avatarUrl: widget.callerAvatarUrl,
+        type: widget.isVideo ? 'video' : 'voice',
+        direction: 'incoming',
+        status: 'missed',
+        time: DateTime.now(),
+      ));
+      _dismiss();
     });
 
     // Listen for call.hangup from caller
@@ -103,6 +115,18 @@ class _IncomingCallScreenState extends State<IncomingCallScreen>
     HapticService.instance.heavy();
     NotificationService.instance.stopCallSound();
     _ringTimeout?.cancel();
+
+    // Локальная история: отклонённый (и прозвоневший впустую —
+    // см. таймер ниже) входящий звонок — «пропущенный».
+    CallHistoryService.record(CallItem(
+      id: widget.callId,
+      name: widget.callerName,
+      avatarUrl: widget.callerAvatarUrl,
+      type: widget.isVideo ? 'video' : 'voice',
+      direction: 'incoming',
+      status: 'missed',
+      time: DateTime.now(),
+    ));
 
     // Send hangup via WS
     final wsClient = GetIt.instance<WsClient>();

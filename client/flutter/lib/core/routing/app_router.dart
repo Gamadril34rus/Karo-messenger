@@ -73,7 +73,46 @@ class AppRouter {
     navigatorKey: _rootNavigatorKey,
     initialLocation: '/splash',
     debugLogDiagnostics: true,
-    redirect: (context, state) => null,
+    redirect: (context, state) {
+      // «Чаты» — главный экран приложения: любой неизвестный путь
+      // (в т.ч. восстановленный системой после рестарта) ведёт туда,
+      // а не в «Настройки» или на пустой шелл.
+      final path = state.uri.path;
+      const known = [
+        '/splash',
+        '/login',
+        '/register',
+        '/verify',
+        '/2fa',
+        '/auth/recover',
+        '/chats',
+        '/calls',
+        '/stories',
+        '/contacts',
+        '/settings',
+        '/profile',
+        '/chat',
+        '/search',
+        '/new-chat',
+        '/create-chat',
+        '/forward',
+        '/profile-edit',
+        '/ai',
+        '/call',
+        '/incoming-call',
+        '/sticker-import',
+        '/group-management',
+        '/chat-members',
+        '/contact-picker',
+        '/chat-wallpaper',
+        '/story-create',
+        '/block-list',
+        '/media-viewer',
+      ];
+      final isKnown = known.any((k) => path == k || path.startsWith('$k/'));
+      if (!isKnown) return '/chats';
+      return null;
+    },
     routes: [
       // ── Auth ────────────────────────────────────────────────
       GoRoute(

@@ -10,6 +10,8 @@ import '../../../../core/audio/notification_service.dart';
 import '../../../../core/network/ws_client.dart';
 import '../../../../core/utils/logger.dart';
 import '../../data/adaptive_quality_manager.dart';
+import '../../data/call_history_service.dart';
+import '../../data/call_item.dart';
 import '../../data/data_channel_service.dart';
 import '../../data/webrtc_monitor.dart';
 
@@ -366,6 +368,22 @@ class _ActiveCallScreenState extends State<ActiveCallScreen> {
     HapticService.instance.heavy();
     NotificationService.instance.stopCallSound();
     _callTimer?.cancel();
+
+    // Локальная история: фиксируем результат звонка. Не соединилось —
+    // «пропущенный» (для исходящего это «без ответа»), соединилось —
+    // длительность разговора.
+    CallHistoryService.record(CallItem(
+      id: widget.callId,
+      name: widget.recipientName,
+      avatarUrl: widget.recipientAvatarUrl.isEmpty
+          ? null
+          : widget.recipientAvatarUrl,
+      type: widget.isVideo ? 'video' : 'voice',
+      direction: widget.isOutgoing ? 'outgoing' : 'incoming',
+      status: _isConnected ? 'ended' : 'missed',
+      time: DateTime.now(),
+      duration: _isConnected ? _callDuration.inSeconds : null,
+    ));
 
     _peerConnection?.close();
     if (!mounted) return;

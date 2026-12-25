@@ -41,6 +41,8 @@ import 'core/services/tts_service.dart';
 import 'core/services/transcription_service.dart';
 
 import 'features/calls/presentation/screens/incoming_call_screen.dart';
+import 'features/calls/data/call_history_service.dart';
+import 'features/calls/data/call_item.dart';
 
 import 'features/auth/presentation/bloc/auth_bloc.dart';
 import 'features/chat/presentation/bloc/chat_list/chat_bloc.dart';
@@ -372,6 +374,21 @@ Future<void> _setupDependencies(
       final callId = event.data['callId'] as String? ?? '';
       final callerId = event.data['callerId'] as String? ?? '';
       final callType = event.data['type'] as String? ?? 'voice';
+      final callerName =
+          event.data['callerName'] as String? ?? 'Неизвестный';
+      // Локальная история: входящий звонок фиксируется сразу —
+      // вкладка «Звонки» не пустая даже без сервера.
+      if (callId.isNotEmpty) {
+        CallHistoryService.record(CallItem(
+          id: callId,
+          name: callerName,
+          avatarUrl: event.data['callerAvatarUrl'] as String?,
+          type: callType == 'video' ? 'video' : 'voice',
+          direction: 'incoming',
+          status: 'active',
+          time: DateTime.now(),
+        ));
+      }
       // Navigate to incoming call screen via global navigator
       final navigatorKey = AppRouter.router.configuration.navigatorKey;
       final context = navigatorKey.currentContext;
@@ -381,7 +398,7 @@ Future<void> _setupDependencies(
             builder: (_) => IncomingCallScreen(
               callId: callId,
               callerId: callerId,
-              callerName: event.data['callerName'] as String? ?? 'Неизвестный',
+              callerName: callerName,
               callerAvatarUrl: event.data['callerAvatarUrl'] as String?,
               isVideo: callType == 'video',
             ),
@@ -401,6 +418,19 @@ Future<void> _setupDependencies(
       }
       _lastOutgoingCallId = callId;
       _lastOutgoingCallAt = now;
+
+      // Локальная история: исходящий звонок фиксируется сразу.
+      CallHistoryService.record(CallItem(
+        id: callId,
+        name: event.data['targetName'] as String? ?? 'Собеседник',
+        avatarUrl: event.data['targetAvatarUrl'] as String?,
+        type: (event.data['type'] as String? ?? 'voice') == 'video'
+            ? 'video'
+            : 'voice',
+        direction: 'outgoing',
+        status: 'active',
+        time: DateTime.now(),
+      ));
 
       AppRouter.router.push('/call/$callId', extra: {
         'recipientName':

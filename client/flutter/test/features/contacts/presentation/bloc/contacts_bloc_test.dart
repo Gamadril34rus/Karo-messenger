@@ -24,6 +24,8 @@ List<ContactItem> _contacts() => const [
     ];
 
 /// Тесты ContactsBloc — загрузка, добавление, удаление контактов
+/// и регрессия v1.9.8: гонка ContactsLoadRequested × PhoneBookRequested
+/// больше не затирает список контактов.
 void main() {
   late MockCharoRepository repository;
   late MockAppDatabase localDb;
@@ -124,6 +126,60 @@ void main() {
       await Future.delayed(const Duration(milliseconds: 200));
 
       expect(bloc.state, isA<ContactsLoaded>());
+
+      bloc.close();
+    });
+
+    // ── Регрессия v1.9.8: гонка событий ─────────────────────────────
+    //
+    // Сценарий из issue: экран контактов шлёт ContactsLoadRequested и
+    // PhoneBookRequested пачкой. Раньше обработчик книги держал снимок
+    // состояния с начала выполнения и в конце перезатирал им уже
+    // загруженный список контактов — контакты «пропадали».
+    test('PhoneBookRequested не затирает загруженные контакты (гонка)',
+        () async {
+      final bloc = ContactsBloc(repository: repository, localDb: localDb);
+
+      // Оба события летят пачкой — как из initState экрана контактов
+      bloc.add(ContactsLoadRequested());
+      bloc.add(PhoneBookRequested());
+
+      // Достаточно для обеих асинхронных цепочек
+      await Future.delayed(const Duration(milliseconds: 700));
+
+      // На веб-платформе (тесты) телефонная книга недоступна — но
+      // контакты сервера обязаны остаться в состоянии.
+      final state = bloc.state;
+      expect(state, isA<ContactsLoaded>());
+      final contacts = (state as ContactsLoaded).contacts;
+      expect(
+        contacts.map((c) => c.userId),
+        containsAll(['user1', 'user2']),
+        reason: 'Список контактов не должен пропадать после PhoneBookRequested',
+      );
+
+      bloc.close();
+    });
+
+    test('ошибка телефонной книги не сбрасывает список контактов',
+        () async {
+      final bloc = ContactsBloc(repository: repository, localDb: localDb);
+
+      bloc.add(ContactsLoadRequested());
+      await Future.delayed(const Duration(milliseconds: 200));
+
+      // Повторный запрос книги (например, «Обновить») после сбоя сети
+      when(() => repository.syncContacts(any())).thenThrow(Exception('net'));
+      bloc.add(PhoneBookRequested());
+      await Future.delayed(const Duration(milliseconds: 400));
+
+      final state = bloc.state;
+      expect(state, isA<ContactsLoaded>());
+      expect(
+        (state as ContactsLoaded).contacts.map((c) => c.userId),
+        containsAll(['user1', 'user2']),
+        reason: 'Сбой синхронизации книги не должен очищать контакты',
+      );
 
       bloc.close();
     });

@@ -5,6 +5,7 @@ import '../../../../core/domain/charo_repository.dart';
 import '../../../../core/network/api_client.dart' show CharoApiException;
 import '../../../../core/network/ws_client.dart';
 import '../../../../core/services/autonomous_service.dart';
+import '../../data/call_history_service.dart';
 import '../../data/call_item.dart';
 
 // Events
@@ -64,21 +65,44 @@ class CallsBloc extends Bloc<CallsEvent, CallsState> {
     CallsLoadRequested event,
     Emitter<CallsState> emit,
   ) async {
-    emit(CallsLoading());
-    // Автономный режим: истории звонков на сервере нет — показываем
-    // пустой список вместо ошибки «нет подключения к серверу».
-    if (await AutonomousService.isActive()) {
-      emit(CallsLoaded(calls: const []));
-      return;
-    }
+    // 1. Локальная история — мгновенно (офлайн и холодный старт хостинга
+    //    больше не показывают пустую вкладку: звонки записываются на
+    //    устройстве в момент события). Даже пустая — сразу, чтобы UI
+    //    не висел в спиннере до ответа сервера.
+    final local = await CallHistoryService.load();
+    emit(CallsLoaded(calls: local));
+
+    // Автономный режим: истории звонков на сервере нет — локальной и
+    // достаточно.
+    if (await AutonomousService.isActive()) return;
+
     try {
       final calls = await _repository.getCallsHistory();
-      emit(CallsLoaded(calls: calls));
+      // Сервер знает больше (точные имена, статусы) — мержим поверх
+      // локальной: серверные записи приоритетны, локальные добавляются.
+      emit(CallsLoaded(calls: _mergeCalls(calls, local)));
     } on CharoApiException catch (e) {
-      emit(CallsError(message: e.message));
+      // Сервер недоступен (холодный старт/офлайн) — остаёмся на локальной
+      // истории; ошибку показываем, только когда показать больше нечего.
+      if (local.isEmpty) emit(CallsError(message: e.message));
     } catch (_) {
-      emit(CallsLoaded(calls: const []));
+      // Тихо: локальная история уже показана.
     }
+  }
+
+  /// Серверные записи приоритетнее локальных (богаче данные), локальные
+  /// добавляются, только если их нет на сервере; сортировка по времени.
+  List<CallItem> _mergeCalls(List<CallItem> server, List<CallItem> local) {
+    final byId = <String, CallItem>{};
+    for (final c in local) {
+      if (c.id.isNotEmpty) byId[c.id] = c;
+    }
+    for (final c in server) {
+      if (c.id.isNotEmpty) byId[c.id] = c;
+    }
+    final items = byId.values.toList()
+      ..sort((a, b) => b.time.compareTo(a.time));
+    return items;
   }
 
   void _onCallInitiated(CallsCallInitiated event, Emitter<CallsState> emit) {

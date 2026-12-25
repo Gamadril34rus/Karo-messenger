@@ -209,13 +209,19 @@ class _ContactsScreenState extends State<ContactsScreen> {
                   serverContacts.isEmpty &&
                   toInvite.isEmpty &&
                   searchResults.isEmpty) &&
-              !loadingSomething &&
-              (loaded?.phoneBookError == null || phoneBook.isEmpty)) {
+              !loadingSomething) {
+            // Причина пустоты: если есть ошибка телефонной книги —
+            // показываем её (нет доступа / пустая книга), иначе честная
+            // подсказка «как найти людей».
+            final err = loaded?.phoneBookError;
+            final subtitle = (err != null && err.isNotEmpty)
+                ? err
+                : 'Найдите человека по @username в поиске выше, добавьте '
+                    'по ЧАРО-ID через меню ⋮ или отсканируйте QR-код';
             return CharoEmptyState(
               emoji: '👥',
               title: 'Контактов пока нет',
-              subtitle:
-                  '${loaded?.phoneBookError ?? 'Откройте этот экран в приложении на телефоне — здесь появятся контакты из вашей адресной книги. Или найдите человека по @username в поиске выше.'}',
+              subtitle: subtitle,
             );
           }
           if (bookInCharo.isEmpty &&
@@ -234,7 +240,14 @@ class _ContactsScreenState extends State<ContactsScreen> {
               Expanded(
                 child: ListView(
                   children: [
-                    if (loaded?.phoneBookError != null)
+                    // Ошибку книги показываем только когда снизу есть
+                    // содержимое; если список пуст, она уже выведена
+                    // в пустом состоянии выше — без дубля.
+                    if ((loaded?.phoneBookError?.isNotEmpty ?? false) &&
+                        (bookInCharo.isNotEmpty ||
+                            nostrContacts.isNotEmpty ||
+                            serverContacts.isNotEmpty ||
+                            toInvite.isNotEmpty))
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                         child: Text(

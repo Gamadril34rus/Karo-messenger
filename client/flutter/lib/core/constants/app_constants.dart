@@ -8,8 +8,8 @@ class AppConstants {
 
   // ─── Приложение ───────────────────────────────────────────────
   static const String appName = 'ЧАРО';
-  static const String appVersion = '1.9.5';
-  static const int appBuildNumber = 9;
+  static const String appVersion = '1.9.8';
+  static const int appBuildNumber = 12;
 
   // ─── API ──────────────────────────────────────────────────────
   // Наш собственный сервер ЧАРО на Render (задеплоен 2026-12-24).
